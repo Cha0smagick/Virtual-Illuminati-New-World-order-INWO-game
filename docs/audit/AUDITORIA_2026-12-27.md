@@ -308,3 +308,39 @@ simultanea de primer titere y 4 grupos al area neutral; limite de mano con elecc
 
 Verificacion: npm test -> ALL TESTS PASSED (19); test_fase2_rules 4/4 corridas; test_fase1_rules
 5/5; Chrome smoke sin errores; mismo Illuminati para ambos jugadores permitido en setup.
+
+
+---
+
+## Anexo — Fase 2 + Fase 3 ejecutadas (2026-12-27, tercer lote)
+
+**Fase 2 (UI/UX MTGA, primer corte fuerte)**
+- Miniaturas JPEG 360px para las 421 cartas en thumbs/ (script reproducible scripts/build_thumbs.ps1):
+  16,5 MB total (~40 KB/carta) frente a ~456 MB de PNG. La carga inicial de imagenes baja de ~7,6 MB
+  a ~0,26 MB. imgTag, preview, cardPeek, setup y game over usan la miniatura.
+- Mano en UNA fila con solape (abanico) en escritorio: 13 cartas en 1 fila, hover 1.45x z-index 30;
+  en movil carril horizontal.
+- TurnTracker en cabecera: stepper 1 Robar - 2 Takeover - 3 Acciones - 4 Extras - 5 Fin con el paso
+  actual resaltado (oculto en movil).
+- CombatPreview: en la barra de ataque se muestra Fuerza actual y % real de exito (tabla 2d6 con
+  11-12 fallo automatico; <2 = 0%) y el desglose en el title.
+- Animacion de dados 2d6 (diceFx) con el par real que genero el motor (S.lastDice) + sonido procedural.
+- Pulido visual: paneles planos con borde redondeado, sin marco "EXPEDIENTE CLASIFICADO", sin las 4
+  capas de fondo, botones redondeados; layout flex sin solapes (mantenido).
+- Verificado en Chrome: 1440x900 docH=900, mano 1 fila, 18 imagenes thumbs (0 PNG), sin errores;
+  movil 390x844 handBar 257px, 1 fila, docH=844.
+
+**Fase 3 (IA + diversion, primer corte)**
+- IA: goalInfo lee el progreso REAL por faccion (groups / destroyed / peacefulPower / powerTotal /
+  goalCards). Playbook ampliado: token_gift (Unlimited), bulk_power, resource_recover, token_wither,
+  tax_reform, peek_* (resueltas por settlePeekWindow), buffs con objetivo (def_triple,
+  resistance_increase, group_boost_timed, tripled_once, control_arrows, link_effect, messiah),
+  feud_pick; habilidades activas de grupo via useGroupActions (group_action / combo_bonus.ga).
+- i18n: +35 reglas LOG_RULES para cubrir los 557 logs nuevos (pass-through 0 en 40 partidas).
+- Confeti de victoria + sonido WebAudio (dados y victoria) sin assets.
+- 8 partidas IA-vs-IA: todas terminan (13-26 turnos), mas recursos y acciones en juego.
+- Tests: npm test -> ALL TESTS PASSED (19).
+
+Pendiente honesto: Fase 1 (ventana de reaccion a la victoria, setup OBD con lead+4 neutrales, limite
+de mano con eleccion); Fase 2 (iconos SVG propios, tap-to-zoom movil, inspector lateral, dock
+contextual de un boton); Fase 3 (dificultad, semilla, resumen de turno); Fase 4 (datos).

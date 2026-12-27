@@ -13,7 +13,12 @@ var S = null;
 /* ---------------- utils ---------------- */
 function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
 function d6(){return 1+Math.floor(Math.random()*6);}
-function roll2d6(){return d6()+d6();}
+function roll2d6(){
+  var a=d6(), b=d6();
+  /* Ultimo par de dados (para la animacion de dados de la UI). */
+  if(S){ S.lastDice={a:a,b:b,sum:a+b,n:(S.rollSeq=(S.rollSeq||0)+1)}; }
+  return a+b;
+}
 function clone(o){return JSON.parse(JSON.stringify(o));}
 var OPPOSITES={'peaceful':'violent','violent':'peaceful','liberal':'conservative','conservative':'liberal','weird':'straight','straight':'weird'};
 function isOpposite(a,b){return !!a&&!!b&&OPPOSITES[a]===b;}
@@ -896,7 +901,7 @@ function nodeHasAlign(node,align){return nodeAligns(node).indexOf(align)>=0;}
 E.newGame=function(configs){
   configs=configs||[];
   S={
-      phase:'setup',turn:0,round:1,currentPid:-1,turnCompleted:false,
+      phase:'setup',turn:0,round:1,currentPid:-1,turnCompleted:false,lastDice:null,rollSeq:0,
     players:[],groupDeck:[],plotDeck:[],groupDiscard:[],plotDiscard:[],
     neutralArea:[],attack:null,pendingAttack:null,pendingRoll:null,pendingEvent:null,pendingPeek:null,pendingDraw:null,pendingTurnStart:null,pendingAlignEdit:null,pendingResDestroy:null,pendingLyhf:null,pendingMask:null,pendingLips:null,pendingNegation:null,returnTurnTo:null,alignRetro:{},l18extra:{},alignRule:null,lastDestroyedResource:null,log:[],uidCounter:100,winner:null,
   goneForever:[],
@@ -1226,7 +1231,7 @@ E.resolvePendingPeek=function(act,actorPid){
 function publicState(){
   return {
     phase:S.phase,turn:S.turn,round:S.round,currentPid:S.currentPid,
-    winner:S.winner,config:S.config,lastRoll:S.lastRoll,
+    winner:S.winner,config:S.config,lastRoll:S.lastRoll,lastDice:S.lastDice||null,
     lastResultText:S.lastResultText||null,
     /* P1-016: se expone el ataque pendiente para que la UI pueda ofrecer la
        ventana de reaccion. Es null en el 99% de las partidas, porque la ventana

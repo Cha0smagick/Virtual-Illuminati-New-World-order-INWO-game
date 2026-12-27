@@ -12,7 +12,11 @@ function cardOf(ix) {
   if (typeof ix === 'number') return C.cards[ix];
   return (C.byId && C.byId[ix]) || C.cards.filter(function (c) { return c.id === ix; })[0];
 }
-function imgTag(c, cls) { return '<img class="' + cls + '" src="../' + c.img + '" alt="' + esc(c.name) + '" data-cix="' + (typeof c.idx === 'number' ? c.idx : esc(c.id)) + '">'; }
+/* Miniaturas JPEG 360px (thumbs/, generadas por scripts/build_thumbs.ps1): cada
+   ~40KB frente a ~1MB del PNG 818x1111. El zoom/peek usa la misma miniatura:
+   a 330px de ancho se ve igual de nitida. */
+function thumbSrc(c) { return '../thumbs/' + String(c.img || '').replace(/\.png$/i, '.jpg'); }
+function imgTag(c, cls) { return '<img class="' + cls + '" src="' + thumbSrc(c) + '" alt="' + esc(c.name) + '" data-cix="' + (typeof c.idx === 'number' ? c.idx : esc(c.id)) + '">'; }
 var TAGLINES = {
   adepts: 'Conserva intentos fallidos sobre cartas en tu mano',
   bavarian: '1 vez/turno: ataque Privilegiado (nadie interfiere)',
@@ -240,7 +244,7 @@ function showGameOver(msg, state) {
     var vs = (st.victoryStatus || []).filter(function (v) { return v.pid === p; })[0] || {};
     var pr = Object.keys(vs.progress || {}).map(function (k) { return k + ': ' + vs.progress[k]; }).join(' \u00B7 ');
     html += '<div class="go-winner">' +
-      (ic ? '<img class="dbig" src="../' + ic.img + '" alt="">' : '') +
+      (ic ? '<img class="dbig" src="' + thumbSrc(ic) + '" alt="">' : '') +
       '<div class="dtxt"><h3>\u{1F451} ' + esc(pl.name || w.name || '?') + '</h3>' +
       '<div class="drow win"><i>META CUMPLIDA</i>' + esc(w.how || vs.goal || '') + '</div>' +
       (ic ? '<div class="drow"><i>SOCIEDAD</i>' + esc(ic.name) + '</div>' : '') +
@@ -295,6 +299,7 @@ function showGameOver(msg, state) {
   document.addEventListener('keydown', onKey, true);
   ov.appendChild(b);
   $('overlays').appendChild(ov);
+  try { confetti(ov); sfx('win'); } catch (eFx) {}
   if (typeof btn.focus === 'function') btn.focus();
 }
 
@@ -385,7 +390,7 @@ function showSetupScreen(cfg) {
     var it2 = illu.filter(function (x) { return baseName(x.id) === use; })[0];
     var cc = it2 ? (C.byId[it2.id] || C.cards.filter(function (x) { return x.id === it2.id; })[0]) : null;
     box.innerHTML =
-      (cc ? '<img class="dbig" src="../' + cc.img + '" alt="">' : '') +
+      (cc ? '<img class="dbig" src="' + thumbSrc(cc) + '" alt="">' : '') +
       '<div class="dtxt"><h4>' + esc(it2 ? it2.name : '') + '</h4>' +
       '<div class="drow"><i>ROL</i>' + esc(d.rol) + '</div>' +
       '<div class="drow"><i>PODER</i>' + esc(d.poder) + '</div>' +
@@ -440,7 +445,7 @@ function render(state) {
     '<span class="hpill p">' + esc(String(st.phase).toUpperCase()) + '</span>' +
     '<span class="hpill w">▶ ' + esc(cur ? cur.name : '?') + '</span>' +
     (st.attack && !st.attack.resolved ? '<span class="atk">⚔ ATAQUE EN CURSO</span>' : '') +
-    nwoPill;
+    nwoPill + turnStepsHtml(cur);
 
   $('hdrBtns').innerHTML = goalBars(st) + (st.phase === 'gameover' ?
     '<button class="primary ngbtn" data-act="newgame" title="Volver al menú de selección">⟳ NUEVO JUEGO</button>' : '');
@@ -460,6 +465,10 @@ function render(state) {
   if (LG.length < engSeen) { engSeen = 0; LOGARR.length = 0; }
   while (engSeen < LG.length) { LOGARR.push(LG[engSeen]); engSeen++; }
   paintLog();
+  if (st.lastDice && st.lastDice.n !== _diceSeen) {
+    _diceSeen = st.lastDice.n;
+    diceFx(st.lastDice);
+  }
   if (window.I18N && window.I18N.sweep) window.I18N.sweep(document);
 }
 
@@ -1131,8 +1140,38 @@ function attackPanel(st) {
           '">🛡 ATAQUE PRIVILEGIADO</button>';
     }
   }
+  /* Previsualizacion de combate: fuerza actual y % real de exito en 2d6 con la
+     regla oficial (11 y 12 fallan siempre; <2 auto-fallo). El desglose va en title. */
+  try {
+    var detPv = (window.Engine && window.Engine.previewStrength) ? window.Engine.previewStrength() : null;
+    if (detPv && typeof detPv.total === 'number') {
+      html += ' <span class="atkprob" title="' + esc((detPv.notes || []).join(' \u00B7 ')) + '">Fuerza <b>' + detPv.total +
+        '</b> \u00B7 <b>' + winChancePct(detPv.total) + '%</b> de exito</span>';
+    }
+  } catch (ePv) {}
   html += '</div>';
   $('actionBtns').insertAdjacentHTML('afterbegin', html);
+}
+function winChancePct(strength) {
+  var s = Math.floor(Number(strength));
+  if (!isFinite(s) || s < 2) return 0;
+  var W = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6, 8: 5, 9: 4, 10: 3 };
+  var sum = 0, top = Math.min(10, s);
+  for (var t = 2; t <= top; t++) sum += W[t] || 0;
+  return Math.round(sum / 36 * 100);
+}
+function turnStepsHtml(cur) {
+  if (!cur) return '';
+  var done1 = !!(cur.drewPlot || cur.drewGroup);
+  var done2 = !!cur.autoUsed;
+  var step = !done1 ? 0 : (!done2 ? 1 : 2);
+  var labels = [['1 Robar', done1], ['2 Takeover', done2], ['3 Acciones', false], ['4 Extras', false], ['5 Fin', false]];
+  var h = '<span class="turnsteps" aria-label="Pasos del turno">';
+  for (var i = 0; i < labels.length; i++) {
+    var cls = labels[i][1] ? 'done' : (i === step ? 'now' : '');
+    h += '<span class="ts ' + cls + '">' + labels[i][0] + '</span>';
+  }
+  return h + '</span>';
 }
 function neutralCard(st, uid) {
   var n = st.neutralArea.filter(function (x) { return x.uid === uid; })[0];
@@ -2188,7 +2227,7 @@ function pvSet(cix) {
       ' · <b>R</b> ' + (c.resistance == null ? '–' : c.resistance) +
       ((c.alignments && c.alignments.length) ? ' · <b>' + esc(c.alignments.join(', ')) + '</b>' : '') + '</div>';
   }
-  PV.innerHTML = '<img src="../' + c.img + '" alt="">' +
+  PV.innerHTML = '<img src="' + thumbSrc(c) + '" alt="">' +
     '<div class="cp-n">' + esc(c.name) + '</div>' + meta +
     (c.text ? '<div class="cp-t">' + esc(String(c.text)) + '</div>' : '');
   PV.style.display = 'block';
@@ -2771,7 +2810,7 @@ function peekEl() {
 function peekHtml(c) {
   var tl = { illuminati: 'Illuminati', group: 'Grupo', resource: 'Recurso', plot: 'Plot' }[c.type] || c.type;
   var head = '<div class="pk-top">' +
-    '<img class="pk-img" src="../' + c.img + '" alt="' + esc(c.name) + '">' +
+    '<img class="pk-img" src="' + thumbSrc(c) + '" alt="' + esc(c.name) + '">' +
     '<div class="pk-head"><div class="pk-n">' + esc(c.name) + '</div>' +
     '<div class="pk-meta">' + esc(tl) + (c.subtype ? ' &middot; ' + esc(c.subtype) : '') + '</div>';
   if (c.power != null || c.resistance != null) {
@@ -2838,6 +2877,60 @@ function peekPlace(ix) {
   if (y < M) y = M;
   el.style.left = Math.round(x) + 'px';
   el.style.top = Math.round(y) + 'px';
+}
+/* Confeti de victoria (sin imagenes: divs de color con animacion CSS). */
+function confetti(host) {
+  if (typeof document === 'undefined' || !document.createElement || !host || !host.appendChild) return;
+  var colors = ['#FFB03A', '#35C4D9', '#4ADE80', '#E5484D', '#A78BFA', '#F5F7FF'];
+  for (var i = 0; i < 70; i++) {
+    var p = document.createElement('i');
+    p.className = 'confetti';
+    p.style.left = (Math.random() * 100).toFixed(1) + '%';
+    p.style.background = colors[i % colors.length];
+    p.style.animationDelay = (Math.random() * 0.6).toFixed(2) + 's';
+    p.style.animationDuration = (1.6 + Math.random() * 1.4).toFixed(2) + 's';
+    p.style.transform = 'rotate(' + Math.floor(Math.random() * 360) + 'deg)';
+    host.appendChild(p);
+  }
+}
+/* Sonido procedural (WebAudio, sin assets). Silencioso si no hay AudioContext. */
+var _sfxCtx = null;
+function sfx(kind) {
+  if (typeof window === 'undefined') return;
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  if (!_sfxCtx) _sfxCtx = new AC();
+  var ctxS = _sfxCtx;
+  if (ctxS.state === 'suspended' && ctxS.resume) ctxS.resume();
+  var seq = kind === 'win'
+    ? [[523, 0], [659, 0.12], [784, 0.24], [1047, 0.36]]
+    : kind === 'dice' ? [[180, 0], [140, 0.07]] : [[440, 0]];
+  seq.forEach(function (n) {
+    var o = ctxS.createOscillator(), g = ctxS.createGain();
+    o.type = kind === 'dice' ? 'triangle' : 'sine';
+    o.frequency.value = n[0];
+    var t0 = ctxS.currentTime + n[1];
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(kind === 'win' ? 0.05 : 0.035, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + (kind === 'win' ? 0.28 : 0.11));
+    o.connect(g); g.connect(ctxS.destination);
+    o.start(t0); o.stop(t0 + 0.3);
+  });
+}
+var _diceSeen = 0;
+function diceFx(d) {
+  try {
+    if (!d || typeof document === 'undefined' || !document.createElement) return;
+    sfx('dice');
+    var host = document.body || document.documentElement;
+    if (!host || !host.appendChild) return;
+    var el = document.createElement('div');
+    el.className = 'dicefx';
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<span class="die">' + esc(d.a) + '</span><span class="die">' + esc(d.b) + '</span><span class="dsum">= ' + esc(d.sum) + '</span>';
+    host.appendChild(el);
+    setTimeout(function () { if (el.remove) el.remove(); else if (el.parentNode) el.parentNode.removeChild(el); }, 1150);
+  } catch (e) {}
 }
 function fxFlash(ok) {
   var d = document.createElement('div');

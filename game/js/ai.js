@@ -229,13 +229,23 @@ function strongestPersonality(st, pid) {
   }
   return best;
 }
+function ownNodeList(st, pid, pred) {
+  var out = [];
+  collectNodes(st, pid).forEach(function (nd) {
+    if (isRootNode(nd)) return;
+    var c = card(nd.cardId); if (!c) return;
+    if (pred && !pred(c, nd)) return;
+    out.push(nd);
+  });
+  return out;
+}
 function playUsefulPlots(E, st, pid) {
   var pl = st.players[pid];
   if (!pl) return;
   var gi = goalInfo(st, pid);
   var lead = leaderPid(st);
   var acted = true, guard = 0;
-  while (acted && guard++ < 6) {
+  while (acted && guard++ < 8) {
     acted = false;
     var s2 = E.getState();
     if (s2.phase !== 'main' || s2.attack) break;
@@ -269,9 +279,52 @@ function playUsefulPlots(E, st, pid) {
         } else if (k === 'power_increase' || hasRe(t, /power (is|becomes|increased)/)) {
           var own = strongestOwnNode(s2, pid, 5);
           if (own) { E.playPlot(pid, h[i], own.uid); acted = true; break; }
+        } else if (k === 'token_gift') {
+          /* Unlimited: cuesta 1 accion del Illuminati. */
+          if ((p2.illumTokens | 0) >= 1) { E.playPlot(pid, h[i], null, {}); acted = true; break; }
+        } else if (k === 'bulk_power' || k === 'resource_recover' || k === 'token_wither' || k === 'tax_reform') {
+          E.playPlot(pid, h[i], null, {}); acted = true; break;
+        } else if (k === 'peek_steal' || k === 'peek_expose' || k === 'peek_rob' || k === 'peek_discard' || k === 'peek_choice') {
+          /* Abre ventana de espionaje; settleWindows la cierra con la politica IA. */
+          E.playPlot(pid, h[i], null, {}); acted = true; settleWindows(E); break;
+        } else if (k === 'def_triple' || k === 'resistance_increase' || k === 'group_boost_timed' || k === 'tripled_once' || k === 'control_arrows' || k === 'link_effect') {
+          var ownL = ownNodeList(s2, pid);
+          for (var oi = 0; oi < ownL.length; oi++) {
+            try { E.playPlot(pid, h[i], ownL[oi].uid, {}); acted = true; break; } catch (eO) {}
+          }
+          if (acted) break;
+        } else if (k === 'messiah') {
+          var persL = ownNodeList(s2, pid, function (cc) { return cc.subtype === 'personality'; });
+          for (var mi = 0; mi < persL.length; mi++) {
+            try { E.playPlot(pid, h[i], persL[mi].uid, {}); acted = true; break; } catch (eM) {}
+          }
+          if (acted) break;
+        } else if (k === 'feud_pick') {
+          try { E.playPlot(pid, h[i], null, {}); acted = true; settleWindows(E); break; } catch (eF) {}
         }
       } catch (e) {}
     }
+  }
+}
+/* Habilidades ACTIVAS de grupos (kind group_action / combo_bonus.ga): la IA
+   intenta cada grupo con ficha; las que exigen opts que no conocemos lanzan y
+   se saltan (try/catch). Se repite mientras alguna tenga exito. */
+function useGroupActions(E, pid) {
+  var guard = 0;
+  while (guard++ < 8) {
+    var st = E.getState();
+    if (!st || st.phase !== 'main' || st.attack) return;
+    var list = ownNodeList(st, pid, function (c) {
+      return c.effect && (c.effect.kind === 'group_action' || (c.effect.kind === 'combo_bonus' && c.effect.ga));
+    });
+    var done = false;
+    for (var i = 0; i < list.length && !done; i++) {
+      var nd = list[i];
+      if ((nd.tokens | 0) < 1) continue;
+      try { E.useGroupAction(pid, nd.uid, {}); done = true; } catch (e) { done = false; }
+      if (done) { settleWindows(E); break; }
+    }
+    if (!done) break;
   }
 }
 function strongestOwnNode(st, pid, minPow) {
@@ -511,19 +564,27 @@ function victoryRow(st, pid) {
 }
 function goalInfo(st, pid) {
   var row = victoryRow(st, pid);
-  var g = { type: 'basic', target: 12, have: 12, near: false };
+  var ic = illumCode(st, pid);
+  var g = { type: 'basic', target: 12, have: 0, near: false };
+  /* Progreso real de la meta segun la faccion (victoryStatus.progress). Antes
+     solo se leia groups, asi que Cthulhu/Shangri-La/UFOs/Bavarian median la
+     distancia a la victoria con la barra equivocada. */
+  var key = ic === 'cthulhu' ? 'destroyed'
+    : ic === 'shangrila' ? 'peacefulPower'
+    : ic === 'ufos' ? 'goalCards'
+    : ic === 'bavarian' ? 'powerTotal' : 'groups';
   if (row) {
     var pr = row.progress || {};
-    var m = String(pr.groups || '0').split('/');
+    var m = String(pr[key] || pr.groups || '0/12').split('/');
     g.have = Number(m[0]) || 0;
     g.target = Number(m[1]) || 12;
   }
-  var ic = illumCode(st, pid);
-  if (ic === 'cthulhu') { g.type = 'destroy'; g.target = Math.max(g.target, 8); }
+  if (ic === 'cthulhu') g.type = 'destroy';
   else if (ic === 'shangrila') g.type = 'peaceful';
-  else if (ic === 'ufos') g.type = 'pick3';
+  else if (ic === 'ufos') g.type = 'goals';
+  else if (ic === 'bavarian') g.type = 'power_total';
   var da = { network: 'computer', gnomes: 'corporate', discordian: 'weird' }[ic];
-  if (da) { g.type = 'basic'; g.doubleAttr = da; }
+  if (da && g.type === 'basic') g.doubleAttr = da;
   g.near = g.have >= g.target - 2;
   return g;
 }
@@ -627,6 +688,8 @@ function takeTurn(E, pid) {
   }
   /* plots utiles */
   try { playUsefulPlots(E, st, pid); } catch (eP) {}
+  /* habilidades activas de grupo (group_action / combo_bonus.ga) */
+  try { useGroupActions(E, pid); } catch (eG) {}
   /* P1-027: jugar un Plot lo descarta (P1-025), y descartar abre la ventana de
      STOLING THE PLANS. Tambien puede haber quedado una de EMBEZZLEMENT. */
   settleWindows(E);
