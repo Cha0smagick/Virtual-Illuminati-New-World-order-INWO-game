@@ -489,6 +489,29 @@ function ensureSpeedBtn() {
   lbl();
   help.parentNode.insertBefore(b, help);
 }
+/* ---- dificultad de la IA (facil / normal / dificil) ---- */
+var DIFFS = ['easy', 'normal', 'hard'];
+var DIFF_LABEL = { easy: 'F\u00E1cil', normal: 'Normal', hard: 'Dif\u00EDcil' };
+var diffIx = 1;
+try { diffIx = parseInt(localStorage.getItem('inwo_diff') || '1', 10); } catch (e) {}
+if (!(diffIx >= 0 && diffIx < DIFFS.length)) diffIx = 1;
+function applyDiff() { try { if (window.AI) window.AI._difficulty = DIFFS[diffIx]; } catch (e) {} }
+applyDiff();
+function ensureDiffBtn() {
+  var help = document.getElementById('helpBtn');
+  if (!help || document.getElementById('diffBtn')) return;
+  var b = document.createElement('button');
+  b.id = 'diffBtn'; b.className = 'spdbtn';
+  b.title = 'Dificultad de la IA (clic para cambiar)';
+  function lbl() { b.textContent = 'IA: ' + DIFF_LABEL[DIFFS[diffIx]]; }
+  b.onclick = function () {
+    diffIx = (diffIx + 1) % DIFFS.length;
+    try { localStorage.setItem('inwo_diff', String(diffIx)); } catch (e) {}
+    applyDiff(); lbl();
+  };
+  lbl();
+  help.parentNode.insertBefore(b, help);
+}
 /* ---- ventana de reacciones: IA responde a ataques humanos y viceversa ---- */
 function scheduleResponses() {
   var st = E.getState();
@@ -754,6 +777,8 @@ function start(mode, bases) {
   try {
     window.UI.init(CB);
     ensureSpeedBtn();
+    ensureDiffBtn();
+    applyDiff();
     /* Auditoria (backlog §66.4/§65): window.__INWO_STATE de solo lectura para que la
      * verificacion en navegador real (consola, harness externo) deje de depender de
      * inyeccion de cartas. publicState() (engine.js:1181) es una proyeccion campo a

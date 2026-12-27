@@ -1108,3 +1108,7 @@ button { border-radius: 8px; }
   fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
   flex: 0 0 auto;
 }
+
+/* Fase 3: historial local en game over */
+.go-stats { margin: 4px 0 8px; font-family: var(--f-type); font-size: 12px; color: var(--muted); letter-spacing: .06em; }
+.go-stats b { color: var(--gold); }

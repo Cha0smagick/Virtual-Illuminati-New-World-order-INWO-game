@@ -164,6 +164,7 @@ function placeUnder(E, st, pid, handIdx) {
   try { E.autoTakeover(pid, handIdx, rootUid); return true; } catch (eB) { return false; }
 }
 function playBestResource(E, st, pid) {
+  if (diffLevel() === 'easy') return false;
   var pl = st.players[pid];
   if (!pl || pl.usedResourceThisTurn || (pl.illumTokens | 0) <= 0) return false;
   var h = pl.hand || [];
@@ -231,6 +232,11 @@ function strongestPersonality(st, pid) {
 }
 /* Declara victoria con una Goal card SOLO si su objetivo ya se cumple (la sonda
    E.goalCardObjective evita revelar una que no toca y dejarla expuesta). */
+/* ---------- dificultad (setteada por app.js via window.AI._difficulty) ---------- */
+function diffLevel() {
+  try { return (window.AI && window.AI._difficulty) || 'normal'; } catch (e) { return 'normal'; }
+}
+
 function tryGoalVictory(E, pid) {
   try {
     var st = E.getState();
@@ -260,6 +266,7 @@ function ownNodeList(st, pid, pred) {
   return out;
 }
 function playUsefulPlots(E, st, pid) {
+  if (diffLevel() === 'easy') return;
   var pl = st.players[pid];
   if (!pl) return;
   var gi = goalInfo(st, pid);
@@ -330,6 +337,7 @@ function playUsefulPlots(E, st, pid) {
    intenta cada grupo con ficha; las que exigen opts que no conocemos lanzan y
    se saltan (try/catch). Se repite mientras alguna tenga exito. */
 function useGroupActions(E, pid) {
+  if (diffLevel() === 'easy') return;
   var guard = 0;
   while (guard++ < 8) {
     var st = E.getState();
@@ -446,6 +454,10 @@ function candidateAttacks(E, st, pid) {
   var canBoost = sparePlotIdx(st, pid) != null;
   var floorCtl = canBoost ? (gi.near ? -22 : -8) : (gi.near ? -4 : 3);
   var floorDst = canBoost ? (gi.near ? -18 : -6) : (gi.near ? -2 : 4);
+  /* Dificultad: facil es mas conservadora; dificil ataca con un margen menor. */
+  var dLv = diffLevel();
+  if (dLv === 'easy') { floorCtl += 2; floorDst += 2; }
+  else if (dLv === 'hard') { floorCtl -= 1; floorDst -= 1; }
   var attackers = [];
   collectNodes(st, pid).forEach(function (nd) {
     if (isRootNode(nd)) return;
@@ -639,7 +651,7 @@ function respondInternal(E, q) {
   var det = safe(function () { return E.previewStrength(); }) || { total: 0 };
 
   /* 2) boost de defensa si sigue siendo probable que caiga algo valioso */
-  if (!A.resolved && det.total >= 8 && A.targetPid === q) {
+  if (diffLevel() !== 'easy' && !A.resolved && det.total >= 8 && A.targetPid === q) {
     var tv2 = subtreeValue(st, A.targetUid);
     if (tv2 >= 2.5) {
       var dp = sparePlotIdx(st, q);
@@ -653,7 +665,7 @@ function respondInternal(E, q) {
   var threatensMe = A.targetPid === q;
   var gain = A.type === 'control' ? subtreeValue(st, A.targetUid)
     : ((card(findNodeAny(st, A.targetUid).cardId) || {}).power || 0) >= 6 ? 1.5 : 0.6;
-  if ((det.total >= 9 || (det.total >= 7 && (attIsLeader || threatensMe))) && gain >= 1) {
+  if (diffLevel() !== 'easy' && (det.total >= 9 || (det.total >= 7 && (attIsLeader || threatensMe))) && gain >= 1) {
     var best = null, bp = 1;
     controlled(st, q).forEach(function (nd) {
       if ((nd.tokens == null ? 0 : nd.tokens) < 1 || nd.paralyzed || nd.zapped || nd.devastated) return;

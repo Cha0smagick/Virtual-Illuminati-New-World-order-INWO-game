@@ -251,6 +251,36 @@ function showCurtain(text, cb) {
   if (typeof btn.focus === 'function') btn.focus();
 }
 
+/* ---- historial local (victorias/partidas del humano) ---- */
+var _statsKey = null;
+function statsLoad() { try { return JSON.parse(localStorage.getItem('inwo_stats') || '{}') || {}; } catch (e) { return {}; } }
+function statsSave(o) { try { localStorage.setItem('inwo_stats', JSON.stringify(o)); } catch (e) {} }
+function recordHumanStats(st, w) {
+  try {
+    var pids = (w && w.pids) || [];
+    var humans = [];
+    (st.players || []).forEach(function (pl, i) { if (pl && pl.human) humans.push(i); });
+    if (!humans.length) return null;
+    var key = (st.turn || 0) + '|' + pids.join(',') + '|' + humans.join(',');
+    var o = statsLoad();
+    if (_statsKey !== key) {
+      _statsKey = key;
+      o.games = (o.games || 0) + 1;
+      o.byIllum = o.byIllum || {};
+      humans.forEach(function (i) {
+        var pl = st.players[i];
+        var won = pids.indexOf(i) >= 0;
+        if (won) o.wins = (o.wins || 0) + 1;
+        var base = String(pl.illumId || '?').replace(/\d+$/, '');
+        var row = o.byIllum[base] || (o.byIllum[base] = { w: 0, l: 0 });
+        if (won) row.w++; else row.l++;
+      });
+      statsSave(o);
+    }
+    return o;
+  } catch (e) { return null; }
+}
+
 function showGameOver(msg, state) {
   var ov = document.createElement('div');
   ov.className = 'overlay';
@@ -283,6 +313,8 @@ function showGameOver(msg, state) {
       (pl.controlledCount != null ? pl.controlledCount : '?') + '</td><td>' + esc((vs2.progress || {}).groups || '\u2014') + '</td></tr>';
   }).join("");
   html += '<table class="gotable"><thead><tr><th>JUGADOR</th><th>TIPO</th><th>GRUPOS</th><th>META</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  var stt = recordHumanStats(st, w);
+  if (stt) html += '<p class="go-stats">Historial local: <b>' + (stt.wins || 0) + '</b> victorias en <b>' + (stt.games || 0) + '</b> partidas</p>';
   b.innerHTML = html;
   var x = document.createElement('button');
   x.type = 'button';
