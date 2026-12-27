@@ -482,6 +482,56 @@ function showSetupScreen(cfg) {
 }
 
 /* ---------- RENDER ---------- */
+/* Picker del limite de mano: elige exactamente `status.excess` Plots (mano o
+   expuestas) y avisa con los indices elegidos. */
+function showHandLimitPicker(status, cb) {
+  if (typeof document === 'undefined' || !document.createElement) { cb([]); return; }
+  var picks = [];
+  var ov = document.createElement('div');
+  ov.className = 'overlay';
+  if (ov.setAttribute) { ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); }
+  var b = document.createElement('div');
+  b.className = 'box hl-box';
+  function listAll() {
+    var list = [];
+    status.handIdx.forEach(function (ix) { list.push({ ix: ix, where: 'mano' }); });
+    status.exposedIdx.forEach(function (ix) { list.push({ ix: ix, where: 'expuesta' }); });
+    return list;
+  }
+  function draw() {
+    var html = '<h2>Límite de mano de Plots</h2><p class="muted">Fuera de tu turno solo puedes conservar <b>' + status.limit +
+      '</b> Plot cards. Elige <b>' + status.excess + '</b> para descartar (te quedan ' + (status.excess - picks.length) + ' por elegir).</p><div class="hl-grid">';
+    listAll().forEach(function (it) {
+      var c = cardOf(it.ix); if (!c) return;
+      var on = picks.indexOf(it.ix) >= 0;
+      html += '<button type="button" class="hl-card' + (on ? ' on' : '') + '" data-hl="' + it.ix + '" title="' + esc(c.name) + '">' +
+        '<img src="' + thumbSrc(c) + '" alt="">' + '<span>' + esc(c.name) + '</span>' +
+        '<i class="hl-where">' + (it.where === 'mano' ? 'mano' : 'expuesta') + '</i></button>';
+    });
+    html += '</div><button type="button" class="primary hl-ok" data-hl-ok' + (picks.length === status.excess ? '' : ' disabled') + '>Descartar ' + status.excess + ' y terminar el turno</button>';
+    b.innerHTML = html;
+  }
+  draw();
+  if (b.addEventListener) {
+    b.addEventListener('click', function (ev) {
+      var card = ev.target && ev.target.closest ? ev.target.closest('.hl-card') : null;
+      if (card) {
+        var ix = parseInt(card.getAttribute('data-hl'), 10);
+        var at = picks.indexOf(ix);
+        if (at >= 0) picks.splice(at, 1);
+        else if (picks.length < status.excess) picks.push(ix);
+        draw(); return;
+      }
+      if (ev.target && ev.target.closest && ev.target.closest('[data-hl-ok]') && picks.length === status.excess) {
+        if (ov.parentNode) ov.parentNode.removeChild(ov);
+        cb(picks.slice());
+      }
+    });
+  }
+  ov.appendChild(b);
+  $('overlays').appendChild(ov);
+}
+
 function render(state) {
   curState = state;
   /* P1-073 (M2 de plan_mano_mtga.md): render() repinta #handCards con innerHTML, asi
@@ -3258,7 +3308,11 @@ function bindEvents() {
       else if (act === 'hsort') { handSort = btn.getAttribute('data-v') || 'table'; render(curState); }
       else if (act === 'endturn') {
         if (curState.attack && !curState.attack.resolved) { log('⚠ Tienes un ataque sin resolver: pulsa 🎲 RESOLVER primero.'); return; }
-        clearSel(); CB.onEndTurn();
+        clearSel();
+        var hls = null;
+        try { hls = (window.Engine && window.Engine.plotHandStatus) ? window.Engine.plotHandStatus(curState.currentPid) : null; } catch (eHL) {}
+        if (hls && hls.excess > 0) { showHandLimitPicker(hls, function (picks) { CB.onEndTurn(picks); }); render(curState); return; }
+        CB.onEndTurn();
       }
     } catch (e) { log('\u26A0 ' + e.message); }
   });
@@ -3286,6 +3340,18 @@ function bindEvents() {
      * NO es una salida real, hay que seguir mostrando. */
     if (ev.relatedTarget && t.contains(ev.relatedTarget)) return;
     peekHide();
+  });
+  /* Fase 2 movil: pulsacion larga (contextmenu) sobre una carta de la mano abre la
+     ficha como bottom-sheet (el hover no existe en tactil). */
+  $('handCards').addEventListener('contextmenu', function (ev) {
+    var hc = ev.target && ev.target.closest ? ev.target.closest('.handCard') : null;
+    if (!hc) return;
+    if (ev.preventDefault) ev.preventDefault();
+    peekShow(hc.getAttribute('data-idx'));
+    setTimeout(function () {
+      var hd = function () { peekHide(); document.removeEventListener('pointerdown', hd, true); };
+      document.addEventListener('pointerdown', hd, true);
+    }, 60);
   });
   $('handCards').addEventListener('focusin', function (ev) {
     var t = ev.target && ev.target.closest ? ev.target.closest('.handCard') : null;

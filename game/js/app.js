@@ -443,7 +443,7 @@ var CB = {
     try { E.resolveArkPenalty(humanPid(), uid); after('📜 Ark of the Covenant: penalizacion aplicada'); } catch (e) { log('! ' + e.message); }
   },
   onMoveGroup: function (uid, newParentUid) { E.moveGroup(E.getState().currentPid, uid, newParentUid); after('Grupo movido'); },
-  onEndTurn: function () { endTurnFlow(); }
+  onEndTurn: function (discardPlots) { endTurnFlow(discardPlots); }
 };
 
 function after(msg) {
@@ -649,11 +649,11 @@ function checkOver(st) {
   return false;
 }
 
-function endTurnFlow() {
+function endTurnFlow(discardPlots) {
   try {
     /* IMPORTANTE: E.endTurn() YA avanza currentPid y hace beginTurn del siguiente.
        Nunca volver a llamar beginTurn aquí (bug histórico de doble avance). */
-    E.endTurn();
+    E.endTurn(discardPlots && discardPlots.length ? { discardPlots: discardPlots } : undefined);
     afterAdvance();
   } catch (e) { log('⚠ ' + e.message); refresh(); }
 }

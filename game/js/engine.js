@@ -4335,6 +4335,17 @@ function plotHandLimitOf(pid){
   var base=(typeof e.plotHandLimit==='number')?e.plotHandLimit:5;
   return base+handLimitBonusOf(pid);
 }
+/* Estado del limite de Plots para la UI (elegir que descartar al terminar turno). */
+E.plotHandStatus=function(pid){
+  var pl=S.players[pid];
+  if(!pl)return null;
+  var handPlots=pl.hand.filter(function(ix){return C.cards[ix]&&C.cards[ix].type==='plot';});
+  var exp=(pl.exposedPlots||[]).slice();
+  var limit=plotHandLimitOf(pid);
+  var total=handPlots.length+exp.length;
+  return {limit:limit, inHand:handPlots.length, exposed:exp.length, total:total,
+          excess:Math.max(0,total-limit), handIdx:handPlots.slice(), exposedIdx:exp};
+};
 
 /* ---------------- strength calc ---------------- */
 E.previewStrength=function(){return computeStrength(false);};
@@ -11266,7 +11277,8 @@ E.resolveArkPenalty=function(pid,uid){
   log('Ark of the Covenant: '+S.players[pid].name+' pierde '+card(findNode(uid).cardId).name);
   return destroyGroup(pid,uid,{noCountAsDestroyed:true});
 };
-E.endTurn=function(){
+E.endTurn=function(opts){
+  opts=opts||{};
   if(S.phase==='gameover')return publicState();
   if(S.phase!=='main')throw new Error('No se puede terminar un turno fuera de la fase principal');
   if(S.turnCompleted)throw new Error('Este turno ya fue terminado');
@@ -11306,7 +11318,30 @@ E.endTurn=function(){
      declara plotHandLimit:6 ("You may hold 6 Plot cards in your hand, rather
      than the usual 5"). */
   var plotLimit=plotHandLimitOf(pid);
-  var excess=plotsInHand.length+exposed.length-plotLimit;
+  var excess=plotsInHand.length+(exposed?exposed.length:0)-plotLimit;
+  /* Eleccion del jugador (rulebook 303-312: "must get rid of the excess" por
+     jugar/regalar/descartar/devolver). `opts.discardPlots` trae los indices que
+     eligio; se aplican primero y el resto se auto-descarta igual que antes. */
+  if(excess>0 && Array.isArray(opts.discardPlots) && opts.discardPlots.length){
+    for(var ci=0; ci<opts.discardPlots.length && excess>0; ci++){
+      var cix=opts.discardPlots[ci];
+      if(!C.cards[cix] || C.cards[cix].type!=='plot') continue;
+      var hpos=pl.hand.indexOf(cix);
+      if(hpos>=0){
+        removeFromHand(pl,cix); discardPlot(cix,pid);
+        log('Límite de mano: '+C.cards[cix].name+' descartada (elección) (máx '+plotLimit+' Plots)');
+        excess--; continue;
+      }
+      var epos=pl.exposedPlots?pl.exposedPlots.indexOf(cix):-1;
+      if(epos>=0){
+        pl.exposedPlots.splice(epos,1); discardPlot(cix,pid);
+        log('Límite de mano: '+C.cards[cix].name+' descartada (elección) (máx '+plotLimit+' Plots)');
+        excess--;
+      }
+    }
+    plotsInHand=pl.hand.filter(function(ix){return C.cards[ix].type==='plot';});
+    exposed=pl.exposedPlots||[];
+  }
   while(excess>0&&plotsInHand.length){
     var handIx=plotsInHand.shift();
     removeFromHand(pl,handIx);discardPlot(handIx,pid);

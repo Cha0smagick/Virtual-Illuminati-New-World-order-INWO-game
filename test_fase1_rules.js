@@ -196,6 +196,32 @@ function parentOf(root, uid, par) {
   ok(E._raw().players[p].illumTokens === 0, 'exchangeForPlot cobra la accion del Illuminati');
 })();
 
+/* ---------- 7. limite de mano: el jugador elige que descartar ---------- */
+(function () {
+  var S = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  var p = S.currentPid; bothPlayed();
+  var raw = E._raw();
+  raw.currentPid = p; raw.phase = 'main';
+  var plots = [];
+  for (var i = 0; i < C.cards.length && plots.length < 7; i++) {
+    var cc = C.cards[i];
+    if (cc.type === 'plot' && cc.effect && cc.effect.kind !== 'goal') plots.push(i);
+  }
+  raw.players[p].hand = plots.slice();
+  raw.players[p].exposedPlots = [];
+  var st = E.plotHandStatus(p);
+  ok(st && st.excess === 2, 'limite: con 7 Plots en mano sobran 2 -> ' + JSON.stringify(st && st.excess));
+  E.endTurn({ discardPlots: [plots[4], plots[5]] });
+  var raw2 = E._raw();
+  ok(raw2.plotDiscard.indexOf(plots[4]) >= 0 && raw2.plotDiscard.indexOf(plots[5]) >= 0,
+    'limite: se descartan las DOS elegidas');
+  var handPlots = raw2.players[p].hand.filter(function (ix) { return C.cards[ix] && C.cards[ix].type === 'plot'; });
+  ok(handPlots.length === 5 && handPlots.indexOf(plots[0]) >= 0 && handPlots.indexOf(plots[6]) >= 0,
+    'limite: las otras 5 siguen en la mano (la eleccion manda)');
+  ok(raw2.plotDiscard.indexOf(plots[0]) < 0,
+    'limite: no se auto-descarta la primera de la mano cuando hay eleccion');
+})();
+
 if (fails) console.log('FASE 1 RULES FAILED (' + fails + ' de ' + total + ')');
 else console.log('FASE 1 RULES PASSED (' + total + ' aserciones)');
 process.exitCode = fails ? 1 : 0;
