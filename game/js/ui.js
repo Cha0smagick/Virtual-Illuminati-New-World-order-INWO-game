@@ -407,12 +407,7 @@ function showSetupScreen(cfg) {
         '<span class="pst">⚡ Poder ' + (cc && cc.power != null ? cc.power : '?') + '</span>' +
         '<span class="tl">' + esc(docFor(b).tl || '') + '</span>';
       chip.onclick = function () {
-        var other = slot === 0 ? 1 : 0;
-        if (picks[other] === b) {
-          var error = $('setupError');
-          if (error) { error.textContent = 'Ese Illuminati ya está elegido para el otro jugador.'; error.className = 'setup-error show'; }
-          return;
-        }
+        /* OBD: dos jugadores pueden elegir la misma sociedad (facciones rivales). */
         picks[slot] = b; draw();
       };
       chip.onmouseenter = function () { showDetail(b); };

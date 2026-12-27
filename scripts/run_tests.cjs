@@ -22,7 +22,8 @@ const tests = [
   'test_i18n_logrules.js',
   'test_fase4_cards.js',
   'test_card_research_manifest.js',
-  'test_card_data_integrity.js'
+  'test_card_data_integrity.js',
+  'test_fase1_rules.js'
 ];
 const failed = [];
 

@@ -1759,10 +1759,8 @@ E.setIlluminati=function(pid,cardRef){
   if(!S.players[pid])throw new Error('Jugador inválido');
   var ic=card(cardRef);
   if(!ic||ic.type!=='illuminati')throw new Error('No es un Illuminati: '+cardRef);
-  for(var p=0;p<S.players.length;p++){
-    if(p!==pid&&S.players[p].illumId&&baseIlluId(S.players[p].illumId)===baseIlluId(ic.id))
-      throw new Error(ic.name+' ya fue elegido por '+S.players[p].name);
-  }
+  /* OBD + rulebook: "multiple copies of the same Illuminati can be in play as
+     rival factions" (antes se prohibia por un error de interpretacion). */
   var pl=S.players[pid];
   pl.illumId=ic.id;
   pl.structure.cardId=ic.id;
@@ -1807,13 +1805,39 @@ E.startGame=function(){
 };
 
 /* ---------------- turn flow ---------------- */
+/* Puppets = grupos controlados SIN contar el Illuminati raiz. countControlled()
+   incluye la raiz (para la meta basica, que pide contar al Illuminati), asi que
+   usarlo aqui hacia que la eliminacion NUNCA se disparara: siempre >=1. */
+function countPuppets(pl){
+  var n=0;
+  walk(pl.structure,function(nd){ if(nd===pl.structure)return; if(nd.cardId!=null)n++; });
+  return n;
+}
 function checkElimination(){
   for(var p=0;p<S.players.length;p++){
     var pl=S.players[p];
     if(pl.eliminated)continue;
-    if(pl.turnsCompleted>=3&&countControlled(pl)<=0){
+    if(pl.turnsCompleted>=3&&countPuppets(pl)<=0&&pl.hadPuppet){
       pl.eliminated=true;
+      /* Rulebook 938-939: "His hand, his decks, and any Resources he controlled
+         all vanish from play." OBD: "if a player drops out or is destroyed, the
+         groups in his hand go into the [uncontrolled/neutral] area." */
+      var toNeutral=[];
+      for(var i=0;i<pl.hand.length;i++){
+        var hc=C.cards[pl.hand[i]];
+        if(!hc)continue;
+        if(hc.type==='group'){ toNeutral.push(pl.hand[i]); }
+        else if(hc.type==='resource'){ S.groupDiscard.push(pl.hand[i]); }
+        else { S.plotDiscard.push(pl.hand[i]); }
+      }
+      toNeutral.forEach(function(ix){ S.neutralArea.push({uid:'n'+(S.uidCounter++),cardId:ix}); });
+      pl.hand=[];
+      (pl.resources||[]).forEach(function(r){ S.groupDiscard.push(r.cardId); });
+      pl.resources=[];
+      pl.exposedPlots=[];
+      pl.structure={uid:pl.structure.uid,cardId:pl.structure.cardId,children:[]};
       log(pl.name+' queda ELIMINADO (sin títeres tras su tercer turno)');
+      if(toNeutral.length)log('Sus '+toNeutral.length+' grupo(s) de la mano pasan al ÁREA NEUTRAL');
     }
   }
 }
@@ -2191,7 +2215,10 @@ E.drawGroup=function(pid){
   return {idx:ix,card:C.cards[ix]};
 };
 E.exchangeForPlot=function(pid,payment){
-  requireOwnMain(pid);
+  /* "Any Time Moves": cambiar fichas por robar Plot se puede en cualquier momento
+     (rulebook 178-183), no solo en tu fase principal. Antes requireOwnMain lo
+     limitaba al turno propio. */
+  if(S.phase!=='main')throw new Error('Fuera de la fase principal');
   var pl=S.players[pid];
   /* L8c — 405: "for any reason" incluye el canje. Va antes del pago: si el robo
    * va a estar bloqueado, nada se gasta y no hay nada que devolver. */
@@ -2892,6 +2919,7 @@ function placeUnder(pid,handIdx,parentUid){
   if(!isOpenArrow(parentNode))throw new Error('Sin flecha de control libre en '+parentNode.uid);
   var nd={uid:'n'+(S.uidCounter++),cardId:handIdx,children:[],tokens:1};
   parentNode.children.push(nd);
+  pl.hadPuppet=true; /* ver checkElimination */
   pl.hand.splice(hi,1);
   return nd;
 }
@@ -3077,7 +3105,6 @@ function rejectUnverifiedCard(c){
    (el motor nunca deja estado a medias). Una vez por turno. */
 E.saucerTakeover=function(pid,handIdx,parentUid){
   requireOwnMain(pid);
-  twoPlayerGuard(pid);
   var pl=S.players[pid];
   if(pl.flags.saucerTaken===S.turn)throw new Error('Flying Saucer: ya hiciste el takeover extra de este turno');
   if(pl.flags.autoTakeoverBlocked)throw new Error('El takeover automático está bloqueado este turno');
@@ -3481,16 +3508,22 @@ function spendGroupToken(pid,uid){
    y tokens intacto) por un solo ataque. Un ataque se paga con una sola ficha. */
 
 /* ================= ATTACKS ================= */
-function twoPlayerGuard(pid){
-  if(S.players.length===2&&S.players.some(function(pl){return pl.turnsCompleted<1;}))
-    throw new Error('Nadie ataca antes de que ambos completen su primer turno');
+/* Rulebook 79-84: "you may not do anything to a rival who has not yet completed
+   his first turn! You may not interfere with their attacks or target them with
+   any card (however, you may play cards that affect all players, such as New
+   World Order cards)." Excepcion: si el te ataca en su primer turno, puedes
+   responder. La vieja twoPlayerGuard bloqueaba a AMBOS hasta que ambos
+   completaran su primer turno (de mas) y no cubria Plots ni Instant Attacks. */
+function isProtectedFirstTurn(targetPid, byPid){
+  if(targetPid==null||targetPid<0||targetPid===byPid)return false;
+  var tp=S.players[targetPid];
+  return !!tp && ((tp.turnsCompleted|0) < 1);
 }
 E.declareAttack=function(pid,type,target){
   requireOwnMain(pid);
   if(S.attack)throw new Error('Ya hay un ataque en curso');
   if(type!=='control'&&type!=='destroy')throw new Error('Tipo de ataque inválido');
   if(!target||typeof target!=='object')throw new Error('Objetivo de ataque inválido');
-  twoPlayerGuard(pid);
   var pl=S.players[pid];
   var attackerUid=target.attackerUid;
   var att=findNode(attackerUid);
@@ -3531,6 +3564,8 @@ E.declareAttack=function(pid,type,target){
       if(tCard.type==='illuminati')throw new Error('Los Illuminati no pueden ser atacados');
       var owner=findOwnerPid(target.uid);
       if(owner<0)throw new Error('El objetivo no tiene propietario');
+      if(isProtectedFirstTurn(owner,pid))
+        throw new Error('No puedes atacar a un rival que aun no ha completado su primer turno');
       if(type==='control'&&owner===pid)throw new Error('No puedes tomar control de tu propio grupo');
       /* L64 - estructura protegida (Reformed Church of Satan): los ataques que
          casen vsAtk (atacante) contra OTROS grupos de la estructura del objetivo
@@ -3578,15 +3613,15 @@ E.declareAttack=function(pid,type,target){
       if(!igD51&&discordianBlocks(owner,att,attCard))
         throw new Error('La estructura Discordian es inmune a atacantes Straight/Government');
     }else{
-      /* attack a card in a rival's HAND (attack-to-control only) */
+      /* OBD: se ataca para CONTROLAR un grupo de la PROPIA mano. El fallo lo manda
+         al area neutral (uncontrolled area); el exito lo captura a tu estructura.
+         Antes este bloque buscaba la carta en una mano RIVAL (invento del motor). */
       if(type!=='control')throw new Error('Solo control se lanza contra cartas de la mano');
       if(typeof target.handIdx!=='number'||target.handIdx<0||!C.cards[target.handIdx])
         throw new Error('Carta de mano no encontrada');
-      for(var q=0;q<S.players.length;q++){
-        if(q!==pid&&S.players[q].hand.indexOf(target.handIdx)>=0){handOwner=q;break;}
-      }
-      if(handOwner<0)throw new Error('Carta de mano no encontrada');
-      A.handTarget={idx:target.handIdx,owner:handOwner};
+      if(S.players[pid].hand.indexOf(target.handIdx)<0)
+        throw new Error('Carta de mano no encontrada (solo puedes atacar grupos de TU propia mano)');
+      A.handTarget={idx:target.handIdx,owner:pid};
       tn=C.cards[target.handIdx].name;
     }
   }
@@ -4054,6 +4089,10 @@ E.addSupport=function(pid,entry){
   if(!S.attack||S.attack.resolved)throw new Error('Sin ataque activo');
   var A=S.attack;
   if(!entry||typeof entry!=='object')throw new Error('Apoyo inválido');
+  /* Rulebook 636-637: "If the attacker is trying to control a Group from his own
+     hand, nobody else can interfere with that attack." */
+  if(A.handTarget&&pid!==A.pid)
+    throw new Error('Si el atacante controla un grupo de su propia mano, nadie mas puede interferir en el ataque');
   /* P1-026 — `privilege` existia desde la primera version pero NO lo leia nadie:
    * se inicializaba en `E.declareAttack`, se pintaba en la UI ("PRIVILEGED") y
    * `E.togglePrivilege` no tenia ni un solo llamador en produccion. O sea, el
@@ -5473,7 +5512,7 @@ function applyAttackResult(A,det,resultText){
     var na=S.neutralArea[naI];
     if(success&&A.type==='control'){
       S.neutralArea.splice(naI,1);
-      placeCapturedSubtree(pid,{uid:'ghost',cardId:na.cardId,children:[]});
+      placeCapturedSubtree(pid,{uid:'n'+(S.uidCounter++),cardId:na.cardId,children:[]},A.attackerUid);
       log(card(na.cardId).name+' capturado desde el ÁREA NEUTRAL por '+S.players[pid].name);
     }else if(success&&A.type==='destroy'){
       S.neutralArea.splice(naI,1);S.groupDiscard.push(na.cardId);
@@ -5486,20 +5525,26 @@ function applyAttackResult(A,det,resultText){
     var ht=A.handTarget;
     var hc=C.cards[ht.idx];
     if(success){
+      /* OBD + rulebook 598-600: exito => capturado y colocado en tu estructura en
+         una flecha del atacante; sin hueco, descarte (rulebook 607-608). El grupo
+         recien capturado NO recibe ficha de accion (rulebook 609-612). */
       removeFromHand(S.players[ht.owner],ht.idx);
-      S.neutralArea.push({uid:'n'+(S.uidCounter++),cardId:ht.idx});
-      log(hc.name+' falló el control desde la mano → va al ÁREA NEUTRAL');
+      var capNode={uid:'h'+(S.uidCounter++),cardId:ht.idx,children:[]};
+      placeCapturedSubtree(pid,capNode,A.attackerUid);
+      log('¡'+S.players[pid].name+' toma CONTROL de '+hc.name+' desde su mano y lo coloca en su estructura!');
     }else{
-      /* L40 — REGLA OFICIAL (inwo_rules_extracted 226-241): un takeover desde la
-         mano que FALLA descarta la carta de Grupo. Excepcion impresa: The Bronze
-         Head (389, P1-165) la devuelve a la mano de su dueno. */
-      if(resEntryOf(A.pid,'bronze_keep')){
-        log(resultText+' — '+hc.name+' permanece en la mano (The Bronze Head)');
+      /* OBD "The Uncontrolled Area": "When any player tries to control a card from
+         his hand and fails, that card goes into the uncontrolled, or neutral,
+         area." Excepcion Adepts of Hermes (keepOnFailedControl) y The Bronze Head
+         (bronze_keep): la carta vuelve/queda en la mano. Antes el motor la
+         DESCARTABA y mandaba el exito al area neutral (al reves). */
+      var keepFail=!!resEntryOf(pid,'bronze_keep')||!!(illuCard(pid)&&illuCard(pid).effect&&illuCard(pid).effect.keepOnFailedControl);
+      if(keepFail){
+        log(resultText+' — '+hc.name+' permanece en la mano ('+(resEntryOf(pid,'bronze_keep')?'The Bronze Head':'Adepts of Hermes')+')');
       }else{
-        removeFromHand(S.players[ht.owner],ht.idx);
-        S.groupDiscard.push(ht.idx);
-        S.lastHandFail={failerPid:ht.owner,cardId:ht.idx,turn:S.turn};
-        log(resultText+' — '+hc.name+' se DESCARTA (regla oficial de takeover fallido)');
+        removeFromHand(S.players[pid],ht.idx);
+        S.neutralArea.push({uid:'n'+(S.uidCounter++),cardId:ht.idx});
+        log(resultText+' — '+hc.name+' falló el control desde la mano → va al ÁREA NEUTRAL');
       }
     }
     S.attack=null;return;
@@ -5510,7 +5555,8 @@ function applyAttackResult(A,det,resultText){
   if(success&&A.type==='control'){
     var parent=findNodeThatHas(S.players[owner].structure,A.targetUid);
     detach(parent,A.targetUid);
-    tNode.tokens=1;
+    /* Rulebook 609-612: un grupo recien capturado NO recibe ficha (placeCapturedSubtree
+       la pone a 0 en todo el subarbol; antes tNode.tokens=1 la regalaba). */
     /* L35 — 402 Flying Saucer: "It is captured or destroyed if he is". El recurso
        linkeado pasa al capturador junto con la Personality (antes de plantar el
        subarbol, cuando `owner` todavia es el dueno original). */
@@ -5548,7 +5594,7 @@ function applyAttackResult(A,det,resultText){
       S.players[A.targetPid].hand.push(S.plotDeck.pop());
       log('Soulburner: '+S.players[A.targetPid].name+' roba 1 Plot tras la captura (mazo compartido, opcion robar automatica)');
     }
-    placeCapturedSubtree(pid,tNode);
+    placeCapturedSubtree(pid,tNode,A.attackerUid);
     /* L38 — 393 Blitzkrieg: la captura queda marcada para el token del mismo turno. */
     S.lastCapture={pid:pid,uid:A.targetUid,turn:S.turn};
     log('¡'+S.players[pid].name+' toma CONTROL de '+card(tNode.cardId).name+' y todo su títere!');
@@ -5618,19 +5664,33 @@ function applyAttackResult(A,det,resultText){
     }
   }
   S.attack=null;
+  checkElimination();
+  if(S.phase!=='gameover')checkVictory();
 }
 
-function placeCapturedSubtree(pid,node){
-  var arrows=openArrows(pid);
-  if(!arrows.length){/* dump children to hand later */ }
-  var targetUid=arrows[0]||null;
-  node.tokens=1;
+function placeCapturedSubtree(pid,node,attackerUid){
+  /* Rulebook 609-612: los grupos recien capturados NO conservan fichas. */
+  walk(node,function(x){ if(x.cardId!=null||x.children) x.tokens=0; });
+  /* Rulebook 598-600: la flecha de entrada toca una flecha de salida del grupo
+     que ataco; si no cabe ahi, cualquier flecha libre de la estructura.
+     Rulebook 607-608: "New Groups that still cannot fit must be discarded!" */
+  var targetUid=null;
+  if(attackerUid){
+    var atN=findNode(attackerUid);
+    if(atN&&isOpenArrow(atN)) targetUid=attackerUid;
+  }
+  if(!targetUid){
+    var arrows=openArrows(pid);
+    if(arrows.length) targetUid=arrows[0];
+  }
   if(targetUid){
     var pn=findInTree(S.players[pid].structure,targetUid);
-    pn.children.push(node);
-  }else{
-    S.players[pid].structure.children.push(node);
+    if(pn){ pn.children.push(node); S.players[pid].hadPuppet=true; return; }
   }
+  var lost=[];
+  walk(node,function(x){ if(x.cardId!=null) lost.push(x.cardId); });
+  lost.forEach(function(ix){ S.groupDiscard.push(ix); });
+  log('Sin flechas libres: '+lost.length+' grupo(s) nuevo(s) no caben y se descartan');
 }
 /* L20 (P1-120) - `opts.noCountAsDestroyed`. 408 Upheaval! imprime "These do not
    * count as destroyed for anyones victory conditions", asi que el grupo sale de la
@@ -6743,6 +6803,17 @@ en otro sitio"); que sean 11 cartas con un kind es exactamente lo que el
   if(i<0)throw new Error('Carta no está en tu mano');
   var c=c0;
   if(c.type!=='plot')throw new Error('No es una Plot card');
+  /* Rulebook 79-84: no puedes usar una carta sobre un rival que aun no ha
+     completado su primer turno. Las cartas que afectan a TODOS (NWO) no llevan
+     targetUid y siguen permitidas. */
+  if(targetUid){
+    var gTFt=findNode(targetUid);
+    if(gTFt){
+      var gOFt=findOwnerPid(targetUid);
+      if(isProtectedFirstTurn(gOFt,pid))
+        throw new Error('No puedes usar una carta sobre un rival que aun no ha completado su primer turno');
+    }
+  }
   /* P1-027 — EMBEZZLEMENT (249): "before he uses it or announces what it is".
    * Mientras su suceso este abierto, esa Plot concreta esta "bajo custodia": se
    * puede mirar, pero no usar. Va ANTES de rejectUnverifiedCard porque es una regla
@@ -7913,8 +7984,9 @@ case 'bulk_power':{
       lastResult={ok:true,card:c.name,attack:Ab38.id};
       break;}
     case 'blitz_token':{
-      /* L38 — 030 Blitzkrieg: tras TU captura de este turno, ficha extra al grupo
-         capturado (interpretacion declarada: la ficha base ya la da la captura). */
+      /* L38 - 030 Blitzkrieg: tras TU captura de este turno, una ficha al grupo
+         capturado para que pueda actuar en el mismo turno (el capturado nace con
+         0 fichas por regla, asi que esta es LA ficha que le permite actuar). */
       if(!S.lastCapture||S.lastCapture.turn!==S.turn||S.lastCapture.pid!==pid)throw new Error(c.name+': no has capturado ningun grupo este turno');
       var ndZ38=findNode(S.lastCapture.uid);
       if(!ndZ38)throw new Error(c.name+': el grupo capturado ya no esta en tu estructura');
@@ -10722,6 +10794,8 @@ E.instantAttack=function(pid,power,targetUid,opts){
   var owner=findOwnerPid(targetUid);
   /* P1-009: los poderes especiales de la facción atacante/defensa también aplican
      a los Instant Attacks genéricos (no pasan por computeStrength). */
+  if(isProtectedFirstTurn(owner,pid))
+    throw new Error('No puedes atacar a un rival que aun no ha completado su primer turno');
   var iaB=illuAttackBonus(pid,'destroy',nd,tc);
   var idB=owner>=0?illuDefenseBonus(owner):0;
   /* P1-011 — misma regla oficial: un objetivo devastado defiende con la mitad de
@@ -10989,6 +11063,7 @@ E.cloneRevive=function(pid,cloneUid,deadIdx,parentUid){
   list.splice(li,1);
   var nnC={uid:'n'+(S.uidCounter++),cardId:deadIdx,children:[],tokens:1};
   par.children.push(nnC);
+  S.players[pid].hadPuppet=true;
   log('Clone Arrangers: '+deadC.name+' vuelve a la vida bajo '+card(par.cardId).name+' — el asesino deja de contarla como destruida');
   var out=publicState();
   out.lastResult={ok:true,card:ccC.name,kind:'clone_revive',revived:deadC.name};
@@ -11276,6 +11351,8 @@ E.endTurn=function(){
     return publicState();
   }
   var next=(pid+1)%S.players.length;
+  /* Un jugador eliminado no vuelve a tener turno: se salta en la rotacion. */
+  for(var sk=0;sk<S.players.length&&S.players[next].eliminated;sk++) next=(next+1)%S.players.length;
   /* L8c — 405 Unlucky 13: "Play this card on a rival at the very beginning of his
    * turn." La ventana se abre AQUI, entre endTurn y beginTurn: es el unico punto
    * donde "muy al principio del turno" es observable ANTES de que el autoDraw de
@@ -11383,6 +11460,17 @@ function goalMetFor(p){
 
 function checkVictory(){
   if(S.phase==='gameover')return;
+  /* "Eliminar a todos los rivales = victoria inmediata" (SPEC-RULES §6). Antes
+     NO existia: si el rival eliminado era el ultimo, la partida seguia sin
+     ganador hasta que alguien cumpliera una meta. */
+  var alive=[];
+  for(var pe=0;pe<S.players.length;pe++) if(!S.players[pe].eliminated) alive.push(pe);
+  if(alive.length===1){
+    S.winner={pids:[alive[0]],how:'victoria por eliminacion de los rivales',name:S.players[alive[0]].name};
+    S.phase='gameover';
+    log('¡VICTORIA de '+S.players[alive[0]].name+'! '+S.winner.how);
+    return;
+  }
   if(S.turn<S.players.length+1)return; /* no wins during the first round */
   var met=[];
   for(var p=0;p<S.players.length;p++){

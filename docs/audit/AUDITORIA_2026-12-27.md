@@ -278,3 +278,33 @@ test_fase4_cards -> FASE 4 COVERAGE PASSED (351; 0 sin mecanica; 0 bloqueadas); 
 Pendiente de Fase 1 (no tocado): ataque a mano invertido/ataque a propia mano, ventana de reaccion a
 la victoria, setup OBD (lead + 4 neutral), ficha de capturado, eliminacion completa, duplicados de
 Illuminati, etc. (ver hallazgos del informe).
+
+
+---
+
+## Anexo — Fase 1 ejecutada (2026-12-27, segundo lote)
+
+Reglas corregidas (rulebook WDH + One Big Deck):
+- **Ataque a la propia mano** (OBD): se ataca SOLO una carta de TU mano; exito => capturada bajo la
+  flecha del grupo atacante, sin ficha; fallo => AREA NEUTRAL (antes el motor invertia exito/fallo y
+  atacaba la mano rival). Excepciones Adepts of Hermes y The Bronze Head: permanece en la mano.
+- **Interferencia**: en ataque a la propia mano ningun otro jugador puede ayudar/oponerse.
+- **Captura normal**: el grupo capturado nace con tokens=0 (antes 1); se coloca bajo la flecha del
+  atacante si cabe (si no, siguiente flecha libre); sin hueco => se descarta (rulebook 607-608).
+- **Guardia de primer turno** (rulebook 79-84): no se puede atacar, atacar instantaneo ni targetear
+  con cartas a un rival que aun no ha completado su primer turno; el 2.o jugador si puede atacar al
+  1.o en su primer turno (antes twoPlayerGuard bloqueaba a ambos).
+- **Eliminacion**: arreglado countControlled (incluia al Illuminati -> nunca eliminaba). Ahora usa
+  countPuppets; su mano de grupos va al AREA NEUTRAL, Resources y Plots salen de juego, se salta su
+  turno; si solo queda un jugador vivo, gana (checkVictory). Eliminacion comprobada tras ataques y
+  en endTurn. Desviacion declarada: exige hadPuppet (haber tenido algun titere).
+- **Duplicados de Illuminati** permitidos (facciones rivales); setup UI y concreteIds actualizados.
+- **exchangeForPlot** permitido en cualquier momento de fase main (antes solo tu turno).
+- Tests: nuevo test_fase1_rules.js (25 aserciones) + actualizaciones en test_fase2_rules.js,
+  test_p0_invariants.js; fixture drains para ventanas aleatorias.
+
+Pendiente de Fase 1 (no tocado): ventana de reaccion a la victoria; setup OBD con eleccion
+simultanea de primer titere y 4 grupos al area neutral; limite de mano con eleccion del jugador.
+
+Verificacion: npm test -> ALL TESTS PASSED (19); test_fase2_rules 4/4 corridas; test_fase1_rules
+5/5; Chrome smoke sin errores; mismo Illuminati para ambos jugadores permitido en setup.

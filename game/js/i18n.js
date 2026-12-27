@@ -260,6 +260,12 @@
     [/^(.+?): (?:tu Illuminati|el Illuminati) gana \+(\d+) de Poder y Poder Global$/, function (m) { return m[1] + ': your Illuminati gains +' + m[2] + ' Power and Global Power'; }],
     [/^Xanadu: tus grupos no sufren el bonus de las cartas duplicadas$/, function () { return 'Xanadu: your groups do not suffer the bonus of duplicating cards'; }],
     [/^Principia Discordia: (\d+) grupo\(s\) afectados \u2014 (.+)$/, function (m) { return 'Principia Discordia: ' + m[1] + ' group(s) affected \u2014 ' + m[2]; }],
+    [/^(.+) queda ELIMINADO \(sin t\u00EDteres tras su tercer turno\)$/, function (m) { return m[1] + ' is ELIMINATED (no puppets after their third turn)'; }],
+    [/^Sus (\d+) grupo\(s\) de la mano pasan al \u00C1REA NEUTRAL$/, function (m) { return 'Their ' + m[1] + ' group(s) in hand go to the NEUTRAL AREA'; }],
+    [/^(.+?) fall\u00F3 el control desde la mano \u2192 va al \u00C1REA NEUTRAL$/, function (m) { return m[1] + ' failed the control from hand \u2192 goes to the NEUTRAL AREA'; }],
+    [/^\u00A1(.+?) toma CONTROL de (.+?) desde su mano y lo coloca en su estructura!$/, function (m) { return m[1] + ' takes CONTROL of ' + m[2] + ' from hand and places it in their structure!'; }],
+    [/^(.+?) \u2014 (.+?) permanece en la mano \((.+)\)$/, function (m) { return m[1] + ' \u2014 ' + m[2] + ' stays in hand (' + m[3] + ')'; }],
+    [/^Sin flechas libres: (\d+) grupo\(s\) nuevo\(s\) no caben y se descartan$/, function (m) { return 'No free arrows: ' + m[1] + ' new group(s) do not fit and are discarded'; }],
     [/^Hitler's Brain: (.+) roba 1 Plot extra \(opcion robar automatica\)$/, function (m) { return "Hitler's Brain: " + m[1] + ' draws 1 extra Plot (auto-draw option)'; }]
   ];
   function tr(text) {

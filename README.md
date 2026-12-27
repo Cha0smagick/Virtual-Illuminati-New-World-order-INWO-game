@@ -78,7 +78,7 @@ Then **Settings → Pages → Deploy from branch → `main` / root**. The game g
 
 ## 🧪 Verified by machines
 
-- `npm test` runs 18 headless suites, including strict P0 invariants, lifecycle, response, UI, card-data integrity and card-research manifest checks
+- `npm test` runs 19 headless suites, including strict P0 invariants, lifecycle, response, UI, card-data integrity and card-research manifest checks
 - `npm run research:cards` rebuilds the 356-card Internet research manifest with OCR, official metadata, FAQ/errata mentions, field-level status and provenance
 - `npm run build:cards` regenerates the canonical runtime dataset; `scripts/build_card_catalog.cjs` refreshes the human-readable catalog
 - `npm run audit:mechanics` validates observed 2d6 totals, execution errors and NaN state, and exits non-zero on failures

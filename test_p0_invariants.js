@@ -196,9 +196,8 @@ run('hand-target strength is finite and defensive boosts reduce total', function
   const extraGroup = groupIndex(state, pid);
   assert(extraGroup >= 0, 'fixture requires extra group for arrow');
   E.autoTakeover(pid, extraGroup, attacker.uid);
-  const opponent = setup.second === pid ? setup.first : setup.second;
-  const handGroup = groupIndex(E.getState(), opponent);
-  assert(handGroup >= 0, 'fixture requires opponent hand group');
+  const handGroup = groupIndex(E.getState(), pid);
+  assert(handGroup >= 0, 'fixture requires own hand group');
   E.declareAttack(pid, 'control', { attackerUid: attacker.uid, handIdx: handGroup });
   const before = E.previewStrength();
   assert(Number.isFinite(before.total), 'hand-target preview must be finite');

@@ -8,7 +8,7 @@
 
 Estado medido (FASE 4, `node test_fase4_cards.js`): **351 cartas clasificadas**,
 **3 Plots/Resources sin mecanica** (declaradas `declared_noop`), **0 cartas
-bloqueadas**, 52 con status `unverified` (Groups, no deuda). Suite 18/18 en verde.
+bloqueadas**, 52 con status `unverified` (Groups, no deuda). Suite 19/19 en verde.
 
 ## A. Familia DESASTRES/RELIEF â€” CERRADA en L69 (auditoria Â§91)
 - International Weather Organization (L67), Survivalists (L68) y Red Cross /

@@ -40,12 +40,16 @@ function isTurnStartCard(ix) {
   var id = ix != null && C.cards[ix] ? C.cards[ix].id : null;
   return id === 'unlucky13' || id === 'seizethetime' || id === 'senateinvestigatingcommittee';
 }
+function isEventReactive(ix) {
+  var e = ix != null && C.cards[ix] ? C.cards[ix].effect : null;
+  return !!(e && ['stealing_the_plans', 'embezzlement', 'takeover_return', 'dup_payoff'].indexOf(e.kind) >= 0);
+}
 function stripNegators22() {
   var r = E._raw(), k;
-  for (k = r.plotDeck.length - 1; k >= 0; k--) if (isNegatorCard(r.plotDeck[k]) || isTurnStartCard(r.plotDeck[k]) || isReactive37(C.cards[r.plotDeck[k]].id)) r.plotDeck.splice(k, 1);
+  for (k = r.plotDeck.length - 1; k >= 0; k--) if (isNegatorCard(r.plotDeck[k]) || isTurnStartCard(r.plotDeck[k]) || isReactive37(C.cards[r.plotDeck[k]].id) || isEventReactive(r.plotDeck[k])) r.plotDeck.splice(k, 1);
   for (var q = 0; q < r.players.length; q++) {
     var h = r.players[q].hand;
-    for (k = h.length - 1; k >= 0; k--) if (isNegatorCard(h[k]) || isTurnStartCard(h[k]) || isReactive37(C.cards[h[k]].id)) h.splice(k, 1);
+    for (k = h.length - 1; k >= 0; k--) if (isNegatorCard(h[k]) || isTurnStartCard(h[k]) || isReactive37(C.cards[h[k]].id) || isEventReactive(h[k])) h.splice(k, 1);
   }
   return true;
 }
@@ -55,7 +59,32 @@ function fresh(illu0, illu1) {
   E.setIlluminati(1, illu1);
   var st = E.startGame();
   stripNegators22();
-  return st;
+  /* El reparto inicial puede descartar Plots por limite de mano y abrir una
+     ventana de suceso (plotDiscarded) si el rival tiene Stealing the Plans. Se
+     drena aqui (flake preexistente de los tests que llaman endTurn directo). */
+  drainFixtureWindows();
+  return E.getState();
+}
+function drainFixtureWindows() {
+  for (var g = 0; g < 12; g++) {
+    var rw = E._raw();
+    if (rw.pendingNegation) { try { E.resolvePendingNegation('pass'); } catch (e) { break; } }
+    else if (rw.pendingEvent) { try { E.resolvePendingEvent(); } catch (e) { break; } }
+    else if (rw.pendingDraw) { try { E.resolvePendingDraw({ take: 'top' }); } catch (e) { break; } }
+    else if (rw.pendingRoll) { try { E.resolvePendingRoll(); } catch (e) { break; } }
+    else if (rw.pendingPeek) { try { E.resolvePendingPeek({}); } catch (e) { break; } }
+    else break;
+  }
+}
+/* Los tests de este fichero no miden el guardia de primer turno (rulebook 79-84).
+   Marcarlo sin tocar el flujo de turnos (tokens/draw) evita que una carta sobre
+   un rival choque con el guardia. NO se pone dentro de fresh(): readyToAttack()
+   usa turnsCompleted para decidir si debe avanzar turnos y refrescar fichas. */
+function allowTargetingRivals() {
+  var r = E._raw();
+  var changed = false;
+  for (var q = 0; q < r.players.length; q++) if ((r.players[q].turnsCompleted | 0) < 1) { r.players[q].turnsCompleted = 1; changed = true; }
+  if (changed) r._fixtureFirstTurns = (r._fixtureFirstTurns || 0) + 1;
 }
 function idxOfId(id) {
   for (var i = 0; i < C.cards.length; i++) if (C.cards[i].id === id) return i;
@@ -99,21 +128,22 @@ function plantRes(pid, uid, cardId) {
    readyToAttack() avanza turnos hasta que el jugador indicado tiene la mano y
    los dos rivales han jugado una vez, y devuelve ese pid. */
 function readyToAttack(pid) {
-  for (var g = 0; g < 8; g++) {
+  for (var g = 0; g < 14; g++) {
     var s = E.getState();
     if (s.gameover) return null;
     if (s.currentPid === pid && s.players[0].turnsCompleted >= 1 && s.players[1].turnsCompleted >= 1) {
-      /* P1-DRENAJE: los turnos de la IA pueden dejar ventanas abiertas (roba
-       * Plots al empezar su turno y descarta el exceso al acabarlo; si el rival
-       * tiene un reactor —Stealing the Plans, Embezzlement— eso abre una ventana
-       * de suceso que NADIE resuelve y que sobrevive al helper). La ventana
-       * sobreviviente ocupa S.pendingEvent y hace que el PRIMER drawPlot/
-       * playPlot del bloque choque contra ella o no abra la suya: medido 4/6000
-       * en la caceria particionada con tres firmas (P1-060 x2 con ventana
-       * ajena de kind plotDiscarded y plotDrawn-by-me, S4 weirdRefuel, L6 359).
-       * clear24 (definido abajo; hoisted) es el drenaje canonico del fichero. */
-      clear24();
-      return pid;
+      /* allowTargetingRivals() marca turnsCompleted sin haber jugado los turnos
+         reales. La primera vez que se pide un turno listo se deshace la marca y
+         se deja que el bucle haga los endTurn/beginTurn reales (una ronda), para
+         reponer fichas y flags sin empujar turnsCompleted a 3 (eliminacion). */
+      var rawG = E._raw();
+      if (rawG._fixtureFirstTurns > 0) {
+        rawG._fixtureFirstTurns = 0;
+        rawG.players.forEach(function (pG) { pG.turnsCompleted = 0; });
+      } else {
+        clear24();
+        return pid;
+      }
     }
     /* L44: drenar TAMBIEN antes de cada endTurn del bucle: el beginTurn de la IA
        rival puede abrir una ventana de suceso (Embezzlement al robar) y el
@@ -145,6 +175,7 @@ function readyToAttack(pid) {
 
   var uid = firstOf('ufos');
   fresh(uid, firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   var S = E._raw();
   var up = -1;
   S.players.forEach(function (pl, q) { var ic = E.card(pl.illumId); if (ic && ic.effect && ic.effect.code === 'ufos') up = q; });
@@ -189,6 +220,7 @@ function readyToAttack(pid) {
 
   /* los modificadores permanentes se rechazan con honestidad */
   fresh(uid, firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   var S2 = E._raw();
   var up2 = 0;
   S2.players.forEach(function (q2, k) { var ic = E.card(q2.illumId); if (ic && ic.effect && ic.effect.code === 'ufos') up2 = k; });
@@ -198,6 +230,7 @@ function readyToAttack(pid) {
 
   /* Hail Eris! = meta basica con doble weird>=3 */
   fresh(uid, firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   var S3 = E._raw();
   var up3 = 0;
   S3.players.forEach(function (q3, k) { var ic = E.card(q3.illumId); if (ic && ic.effect && ic.effect.code === 'ufos') up3 = k; });
@@ -215,6 +248,7 @@ function readyToAttack(pid) {
 
   /* limite de Goal cards en mano: 1, o 2 con Alternate Goals */
   fresh(uid, firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   var S4 = E._raw();
   var up4 = 0;
   S4.players.forEach(function (q4, k) { var ic = E.card(q4.illumId); if (ic && ic.effect && ic.effect.code === 'ufos') up4 = k; });
@@ -250,6 +284,7 @@ function readyToAttack(pid) {
 /* ---------- P1-002: tokens de accion de grupo no se acumulan ---------- */
 (function () {
   fresh('bavarianilluminati1', 'servantsofcthulhu2');
+  allowTargetingRivals(); /* guardia de primer turno */
   plant(0, 'g-tok', anyGroupIdx(), 0);
   var maxSeen = 0;
   for (var t = 0; t < 6; t++) {
@@ -264,6 +299,7 @@ function readyToAttack(pid) {
 /* ---------- P1-003: mazo vacio no consume el derecho de robo ---------- */
 (function () {
   fresh('bavarianilluminati1', 'servantsofcthulhu2');
+  allowTargetingRivals(); /* guardia de primer turno */
   var S = E._raw();
   S.plotDeck.length = 0; S.plotDiscard.length = 0;
   var p = S.currentPid;
@@ -276,6 +312,7 @@ function readyToAttack(pid) {
 /* ---------- P1-006: no se pueden mover grupos ajenos ---------- */
 (function () {
   fresh('bavarianilluminati1', 'servantsofcthulhu2');
+  allowTargetingRivals(); /* guardia de primer turno */
   var p = E._raw().currentPid;
   var rival = 1 - p;
   plant(rival, 'rival-g', anyGroupIdx(), 1);
@@ -288,6 +325,7 @@ function readyToAttack(pid) {
 /* ---------- P1-009: el limite de mano descuenta los Plots expuestos ---------- */
 (function () {
   fresh('bavarianilluminati1', 'servantsofcthulhu2');
+  allowTargetingRivals(); /* guardia de primer turno */
   var plotIdx = [];
   for (var i = 0; i < C.cards.length && plotIdx.length < 8; i++) if (C.cards[i].type === 'plot') plotIdx.push(i);
   function totalPlots(pid) {
@@ -333,6 +371,8 @@ function readyToAttack(pid) {
   var aIdx = effIdx('assassination');
   ok(aIdx != null, 'fixture Assassination: ' + (aIdx != null && C.cards[aIdx].name));
   fresh('bavarianilluminati1', 'servantsofcthulhu2');
+  allowTargetingRivals(); /* guardia de primer turno */
+  readyToAttack(0); /* el guardia de primer turno (rulebook 79-84) exige que ambos hayan jugado */
   var place = groupOfSubtype('place');
   plant(1, 'victim-place', place, 0);
   E._raw().players[0].hand = [aIdx];
@@ -353,6 +393,8 @@ function readyToAttack(pid) {
 
   /* c) un Instant Attack hopeless (Poder 0 < defense) falla y no destruye */
   fresh('bavarianilluminati1', 'servantsofcthulhu2');
+  allowTargetingRivals(); /* guardia de primer turno */
+  readyToAttack(0); /* guardia de primer turno */
   /* P1-016: este escenario mide la MATEMATICA del Instant Attack, no la ventana
      de reaccion. Si el reparto inicial deja un Bodyguard o un Talisman en la mano
      del defensor, la ventana se abre, el ataque queda pendiente y `ok` llega
@@ -392,6 +434,8 @@ function readyToAttack(pid) {
   /* e) la resolución comparte la regla 11-12 con el resto del motor */
   function withPlace(fn) {
     fresh('bavarianilluminati1', 'servantsofcthulhu2');
+  allowTargetingRivals(); /* guardia de primer turno */
+    readyToAttack(0); /* guardia de primer turno */
     E._raw().players[1].structure.children.push({
       uid: 'ia-victim', cardId: groupOfSubtype('place'), children: [], tokens: 0
     });
@@ -417,6 +461,7 @@ function readyToAttack(pid) {
 /* ---------- P1-005: el desglose de fuerza de un ataque es coherente ---------- */
 (function () {
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var p = readyToAttack(E.getState().currentPid), r = 1 - p;
   ok(p !== null, 'P1-005 fixture: hay un jugador con turno attacks permitido');
   plant(p, 'atk', 148, 1);   /* Texas      power 14 */
@@ -437,48 +482,89 @@ function readyToAttack(pid) {
   ok(d2.total < before, 'P1-005 la autodefensa reduce la fuerza del atacante -> ' + before + ' -> ' + d2.total);
 })();
 
-/* ---------- P1-004: atacar/controlear cartas de la mano ---------- */
+/* ---------- P1-004 (OBD): atacar/controlar cartas de la PROPIA mano ---------- */
 (function () {
+  function ownOnly(pid, ix) {
+    var rw = E._raw();
+    for (var q = 0; q < rw.players.length; q++) rw.players[q].hand = rw.players[q].hand.filter(function (x) { return x !== ix; });
+    rw.players[pid].hand.push(ix);
+  }
+  function nodeHasCard(struct, ix) {
+    var found = false;
+    (function w(n) { if (n.cardId === ix) found = true; (n.children || []).forEach(w); })(struct);
+    return found;
+  }
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var p = readyToAttack(E.getState().currentPid), r = 1 - p;
   ok(p !== null, 'P1-004 fixture: hay un jugador con turno de ataque permitido');
   var handIdx = 58;                       /* Gordo Remora, power 1, resistance 0 */
-  /* El reparto inicial puede haber dado YA esa carta (10 grupos al azar de ~167):
-     entonces la dejariamos duplicada y removeFromHand() solo quita una copia,
-     haciendo el test intermitente. Se purga antes de insertar. */
-  E._raw().players[r].hand = E._raw().players[r].hand.filter(function (ix) { return ix !== handIdx; });
-  E._raw().players[r].hand.push(handIdx);
-  plant(r, 'def', 58, 1);
-
-  /* El atacante es un títere directo con un Action Token. */
   plant(p, 'atk', 148, 1);
-  ok(E.getState().attack === null, 'P1-004 no hay ataque abierto al empezar');
-
-  /* Nota de alcance: isOpenArrow() es cierto para todo nodo cardId!=null con
-     menos de 3 hijos, así que un árbol finito SIEMPRE tiene =1 flecha libre y el
-     estado "0 flechas" es inalcanzable por construcción. Por eso la exención
-     "sin flecha" del ataque a la mano no es observable desde fuera; lo que sí
-     se comprueba es la validación del objetivo de mano y su resolución. */
 
   /* 1) Destroy nunca es legal contra una carta de la mano */
+  ownOnly(p, handIdx);
   throws(function () {
     E.declareAttack(p, 'destroy', { attackerUid: 'atk', handIdx: handIdx });
   }, /Solo control/i, 'P1-004 Destroy no se permite contra cartas de la mano');
 
-  /* 2) Control contra la mano: se registra y va al ÁREA NEUTRAL al ganar */
+  /* 2) La mano RIVAL no es objetivo: solo tu propia mano (OBD) */
+  var rw0 = E._raw();
+  rw0.players[p].hand = rw0.players[p].hand.filter(function (x) { return x !== handIdx; });
+  rw0.players[r].hand.push(handIdx);
+  throws(function () {
+    E.declareAttack(p, 'control', { attackerUid: 'atk', handIdx: handIdx });
+  }, /TU propia mano/i, 'P1-004 no se puede atacar una carta de la mano rival');
+
+  /* 3) Control desde la PROPIA mano: exito => capturada en tu estructura, sin ficha */
+  ownOnly(p, handIdx);
   E.declareAttack(p, 'control', { attackerUid: 'atk', handIdx: handIdx });
   var A = E._raw().attack;
-  ok(A && A.handTarget && A.handTarget.idx === handIdx && A.handTarget.owner === r,
-    'P1-004 la mano del rival queda registrada como objetivo -> ' + JSON.stringify(A && A.handTarget));
+  ok(A && A.handTarget && A.handTarget.idx === handIdx && A.handTarget.owner === p,
+    'P1-004 la propia mano queda registrada como objetivo -> ' + JSON.stringify(A && A.handTarget));
   var realRandom = Math.random;
   Math.random = function () { return 0; };          /* fuerza un 2 en 2d6: éxito garantizado */
   sealedResolve();
   Math.random = realRandom;
   var s = E.getState();
-  ok(s.neutralArea.length === 1 && s.neutralArea[0].cardId === handIdx,
-    'P1-004 el control ganado manda la carta al ÁREA NEUTRAL -> ' + JSON.stringify(s.neutralArea));
-  ok(s.players[r].hand.indexOf(handIdx) === -1, 'P1-004 la carta sale de la mano del rival');
+  ok(s.neutralArea.length === 0, 'P1-004 el exito NO manda la carta al area neutral');
+  ok(s.players[p].hand.indexOf(handIdx) === -1, 'P1-004 la carta sale de tu mano al capturarse');
+  ok(nodeHasCard(E._raw().players[p].structure, handIdx), 'P1-004 el exito coloca el grupo en tu estructura');
+  ok((function () { var n = null; (function w(x) { if (x.cardId === handIdx) n = x; (x.children || []).forEach(w); })(E._raw().players[p].structure); return n && n.tokens === 0; })(),
+    'P1-004 el grupo recien capturado NO recibe ficha');
   ok(E.getState().attack === null, 'P1-004 el ataque se limpia tras resolverse');
+
+  /* 4) Fallo contra la propia mano (OBD): la carta va al AREA NEUTRAL, no al descarte */
+  fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
+  p = readyToAttack(E.getState().currentPid);
+  var handIdx2 = 58;
+  ownOnly(p, handIdx2);
+  plant(p, 'atk2', 148, 1);
+  E.declareAttack(p, 'control', { attackerUid: 'atk2', handIdx: handIdx2 });
+  var rr2 = Math.random; Math.random = function () { return 0.99; }; /* 6+6 = 12: fallo siempre */
+  sealedResolve();
+  Math.random = rr2;
+  var s2 = E.getState();
+  ok(s2.neutralArea.length === 1 && s2.neutralArea[0].cardId === handIdx2,
+    'P1-004 fallo: la carta va al AREA NEUTRAL -> ' + JSON.stringify(s2.neutralArea));
+  ok(E._raw().groupDiscard.indexOf(handIdx2) < 0, 'P1-004 fallo: la carta NO se descarta');
+  ok(s2.players[p].hand.indexOf(handIdx2) === -1, 'P1-004 fallo: sale de la mano');
+
+  /* 5) Excepcion Adepts of Hermes: el fallo devuelve la carta a la mano */
+  fresh('adeptsofhermes1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
+  var aPid = -1;
+  E.getState().players.forEach(function (pl, i) { if (String(pl.illumId).indexOf('adeptsofhermes') === 0) aPid = i; });
+  p = readyToAttack(aPid);
+  var handIdx3 = 58;
+  ownOnly(p, handIdx3);
+  plant(p, 'atk3', 148, 1);
+  E.declareAttack(p, 'control', { attackerUid: 'atk3', handIdx: handIdx3 });
+  var rr3 = Math.random; Math.random = function () { return 0.99; };
+  sealedResolve();
+  Math.random = rr3;
+  ok(E.getState().players[p].hand.indexOf(handIdx3) >= 0 && E.getState().neutralArea.length === 0,
+    'P1-004 Adepts conservan en la mano el grupo que no consiguen controlar');
 })();
 
 /* ---------- P1-008: las 9 metas de los Illuminati se evaluan desde los datos ---------- */
@@ -506,6 +592,7 @@ function readyToAttack(pid) {
   var generic = [], shown = [];
   pairs.forEach(function (pr) {
     fresh(pr[0], pr[1]);
+  allowTargetingRivals(); /* guardia de primer turno */
     E.getState().victoryStatus.forEach(function (v) {
       shown.push(v.name + '=' + v.goal);
       if (!v.goal || /Meta básica/.test(v.goal) || v.goal.length < 12) generic.push(v.name + '=' + v.goal);
@@ -519,6 +606,7 @@ function readyToAttack(pid) {
     .filter(function (c) { return c.type === 'group' && typeof c.power === 'number'; })
     .sort(function (a, b) { return b.power - a.power; }).slice(0, 8);
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var p1 = pidOf('bavarianilluminati');
   ok(p1 >= 0, 'P1-008 fixture: Bavarian localizado');
   ok(E.goalStatus(p1).met === false, 'P1-008 power_total sin cumplir no es victoria');
@@ -531,6 +619,7 @@ function readyToAttack(pid) {
      Se plantan 3 copias del MISMO grupo (Poder 14 = 42 = 35) para garantizar
      que sólo queden 3 de las 10 ideologías cubiertas. */
   fresh('bermudatriangle1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var p2 = pidOf('bermudatriangle');
   ok(p2 >= 0, 'P1-008 fixture: Bermuda localizada');
   for (var b = 0; b < 3; b++) plant(p2, 'bt' + b, 148, 0);   /* Texas x3 */
@@ -540,6 +629,7 @@ function readyToAttack(pid) {
 
   /* 4) destroy_reduce (Cthulhu): meta por destrucciones y meta reducida por cada una */
   fresh('servantsofcthulhu1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var p3 = pidOf('servantsofcthulhu');
   ok(p3 >= 0, 'P1-008 fixture: Cthulhu localizado');
   E._raw().players[p3].destroyedByMe = [1, 2, 3];
@@ -552,6 +642,7 @@ function readyToAttack(pid) {
 
   /* 5) peaceful_power_in_play (Shangri-La) */
   fresh('shangrila1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var p4 = pidOf('shangrila');
   ok(p4 >= 0, 'P1-008 fixture: Shangri-La localizado');
   var acc = 0, k = 0;
@@ -575,6 +666,7 @@ function readyToAttack(pid) {
 
   /* 6) basic con doblado por atributo (The Network: computer) */
   fresh('thenetwork1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var p5 = pidOf('thenetwork');
   ok(p5 >= 0, 'P1-008 fixture: The Network localizado');
   var base5 = E.goalStatus(p5);
@@ -585,6 +677,7 @@ function readyToAttack(pid) {
 
   /* 7) la UI expone el progreso específico de cada meta */
   fresh('bavarianilluminati1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var vs = E.getState().victoryStatus;
   var pb = pidOf('bavarianilluminati'), ps = pidOf('shangrila');
   ok(vs[pb] && vs[pb].progress.powerTotal && vs[ps] && vs[ps].progress.peacefulPower,
@@ -633,6 +726,7 @@ function readyToAttack(pid) {
   var PLOT_IDX = C.cards.filter(function (c) { return c.type === 'plot'; }).map(function (c) { return c.idx; });
   function fillPlots(pid, n) { for (var k = 0; k < n; k++) E._raw().players[pid].hand.push(PLOT_IDX[k]); }
   fresh('gnomesofzurich1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var gn = pidOf('gnomesofzurich');
   while (E.getState().currentPid !== gn && !E.getState().gameover) E.endTurn();
   plant(gn, 'gk', ANY.idx, 1);
@@ -641,6 +735,7 @@ function readyToAttack(pid) {
   E.endTurn();
   ok(plotsOf(gn) === 6, 'P1-009 Gnomes de Zurich admite 6 Plots (no 5) -> ' + gnBefore + ' -> ' + plotsOf(gn));
   fresh('bavarianilluminati1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var bv = pidOf('bavarianilluminati');
   while (E.getState().currentPid !== bv && !E.getState().gameover) E.endTurn();
   plant(bv, 'bk', ANY.idx, 1);
@@ -668,6 +763,7 @@ function readyToAttack(pid) {
    * rival. Eso es lo que se afirma. La magnitud EXACTA (que serian 2) queda sin
    * afirmar, y se dice aqui en vez de fijarla y volver a flakear. */
   fresh('thenetwork1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var netPid = pidOf('thenetwork');
   var rivalPid = pidOf('bavarianilluminati');
   ok(netPid >= 0 && rivalPid >= 0 && netPid !== rivalPid,
@@ -706,6 +802,7 @@ function readyToAttack(pid) {
     JSON.stringify(handAtTurn));
   /* ---- 3) Discordian Society: inmunidad Government/Street ahora se EJIGE ---- */
   fresh('discordiansociety1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var dsc = pidOf('discordiansociety');
   var att = 1 - dsc;
   readyToAttack(att);
@@ -722,6 +819,7 @@ function readyToAttack(pid) {
 
   /* ---- 4) Servants of Cthulhu: +4 destroy (leído del dato, no hardcodeado) ---- */
   fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var cth = pidOf('servantsofcthulhu');
   var dfn = 1 - cth;
   readyToAttack(cth);
@@ -757,6 +855,7 @@ function readyToAttack(pid) {
 
   /* ---- 6) Shangri-La: +5 a defenderse de CUALQUIER ataque ---- */
   fresh('shangrila1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var sh = pidOf('shangrila');
   var atk = 1 - sh;
   readyToAttack(atk);
@@ -787,6 +886,7 @@ function readyToAttack(pid) {
 
   /* ---- 8) Gnomes: SIN +4 contra Corporate (errata Unlimited 1995) ---- */
   fresh('gnomesofzurich1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var gn2 = pidOf('gnomesofzurich');
   var dvn = 1 - gn2;
   var corp = groupBy(function (c) { return (c.alignments || []).indexOf('corporate') >= 0 && (c.power || 0) > 0; });
@@ -802,6 +902,7 @@ function readyToAttack(pid) {
   var magic = groupBy(function (c) { return (c.power || 0) > 0 && hasAttr(c, 'magic'); });
   if (magic) {
     fresh('adeptsofhermes1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var adp = pidOf('adeptsofhermes');
     var dva = 1 - adp;
     readyToAttack(adp);
@@ -817,6 +918,7 @@ function readyToAttack(pid) {
 
   /* ---- 10) Bermuda Triangle: reorganización gratuita ---- */
   fresh('bermudatriangle1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var bm = pidOf('bermudatriangle');
   while (E.getState().currentPid !== bm && !E.getState().gameover) E.endTurn();
   plant(bm, 'x1', ANY.idx, 1);
@@ -826,6 +928,7 @@ function readyToAttack(pid) {
   throws(function () { E.organize(bm, [{ uid: 'x2', newParentUid: 'x2' }]); },
     /dentro de sí mismo/i, 'P1-009 Bermuda no permite mover un grupo dentro de sí mismo');
   fresh('bavarianilluminati1', 'bermudatriangle1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var nb = 1 - pidOf('bermudatriangle');
   while (E.getState().currentPid !== nb && !E.getState().gameover) E.endTurn();
   plant(nb, 'y1', ANY.idx, 1);
@@ -835,6 +938,7 @@ function readyToAttack(pid) {
 
   /* ---- 11) Shangri-La: cuenta el Poder pacífico de TODO el juego ---- */
   fresh('shangrila1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var sh2 = pidOf('shangrila');
   var riv = 1 - sh2;
   var c0 = E.goalStatus(sh2).count;
@@ -847,6 +951,7 @@ function readyToAttack(pid) {
 
   /* ---- 12) Bavarian Illuminati: ataque privilegiado ---- */
   fresh('bavarianilluminati1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var bv2 = pidOf('bavarianilluminati');
   readyToAttack(bv2);
   plant(bv2, 'ba', TEXAS.idx, 1);
@@ -863,6 +968,7 @@ function readyToAttack(pid) {
      (nadie tiene atributo bank) y el doble quedaría muerto. Esta aserción fija el
      OR para que nadie vuelva a ANDar los datos. */
   fresh('gnomesofzurich1', 'discordiansociety1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var gz = pidOf('gnomesofzurich');
   plant(gz, 'gnz1', 152, 1);           // Tobacco Companies, corporate, power 4
   plant(gz, 'gnz2', 101, 1);           // Nuclear Power Companies, corporate, power 4
@@ -909,6 +1015,7 @@ function readyToAttack(pid) {
 
   /* ---- 1) DESTROY: el objetivo defiende con su PODER, no con su Resistencia ---- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var atk = pidOf('bavarianilluminati');
   readyToAttack(atk);
   plant(atk, 'wa', KKK.idx, 1);
@@ -928,6 +1035,7 @@ function readyToAttack(pid) {
 
   /* ---- 2) DESTROY dentro de tu PROPIA estructura: sin defensa por cercanía (regla 2) ---- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var own = pidOf('bavarianilluminati');
   readyToAttack(own);
   plant(own, 'oa', TEXAS.idx, 1);
@@ -940,6 +1048,7 @@ function readyToAttack(pid) {
 
   /* ---- 3) Devastado: Poder a la MITAD (round down) SÓLO contra destroy ---- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var dv = pidOf('bavarianilluminati');
   readyToAttack(dv);
   plant(dv, 'da', KKK.idx, 1);
@@ -954,6 +1063,7 @@ function readyToAttack(pid) {
 
   /* ---- 4) Devastado: contra CONTROL sigue defendiendo con su Resistencia ---- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var cv = pidOf('bavarianilluminati');
   readyToAttack(cv);
   plant(cv, 'ca', KKK.idx, 1);
@@ -968,6 +1078,7 @@ function readyToAttack(pid) {
 
   /* ---- 5) Devastado: NO cuenta para las metas ---- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var gp = pidOf('bavarianilluminati');
   plant(gp, 'ga', TEXAS.idx, 1);
   var pwBefore = En.goalStatus(gp).count;
@@ -978,6 +1089,7 @@ function readyToAttack(pid) {
     pwBefore + ' -> ' + pwAfter + ' (delta ' + (pwBefore - pwAfter) + ', Poder ' + TEXAS.power + ')');
 
   fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var cp = pidOf('servantsofcthulhu');
   plant(cp, 'ka', TEXAS.idx, 1);
   plant(cp, 'kb', GORDO.idx, 1);
@@ -1055,6 +1167,7 @@ function readyToAttack(pid) {
   /* fixture: dos jugadores listos para atacar, con un atacante y un objetivo */
   function scenario(attCard, defCard) {
     var S2 = fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var atk = pidOfHere(S2, 'servantsofcthulhu');
     var def = pidOfHere(S2, 'bavarianilluminati');
     plant(atk, 'p12-atk', attCard.idx, 1);
@@ -1251,6 +1364,7 @@ function readyToAttack(pid) {
   var low = groupByAlign('fanatic', true);
   var LEAD = byName('Charismatic Leader');
   var St = fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var P = pidOfHere(St, 'servantsofcthulhu');
   var node = put(P, 'pi-a', low.idx, 1);
   putCard(P, LEAD.idx);
@@ -1278,6 +1392,8 @@ function readyToAttack(pid) {
     'P1-013 no se puede jugar dos veces la misma carta (carta ya linkeada)');
 
   var St2 = fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
+  readyToAttack(0); /* guardia de primer turno: ambos deben haber jugado */
   var P2 = pidOfHere(St2, 'servantsofcthulhu');
   var R2 = pidOfHere(St2, 'bavarianilluminati');
   put(P2, 'pi-b', low.idx, 0);
@@ -1297,6 +1413,7 @@ function readyToAttack(pid) {
    * Se busca DINAMICAMENTE la pareja (carta, grupo) que cumple la precondición,
    * porque no todas las ideologias tienen un grupo con Poder >= 6. */
   var St3 = fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var P3 = pidOfHere(St3, 'servantsofcthulhu');
   var pair = null;
   for (var q = 0; q < inc.length && !pair; q++) {
@@ -1325,6 +1442,8 @@ function readyToAttack(pid) {
 
   /* ---------- 5. el link muere con el grupo (destroyGroup) ---------- */
   var St4 = fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
+  readyToAttack(0); /* guardia de primer turno */
   var A4 = pidOfHere(St4, 'servantsofcthulhu');
   var D4 = pidOfHere(St4, 'bavarianilluminati');
   put(D4, 'pi-v2', low.idx, 1);
@@ -1346,6 +1465,7 @@ function readyToAttack(pid) {
 
   /* ---------- 6. "may be played at any time" ---------- */
   var St6 = fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var P6 = pidOfHere(St6, 'servantsofcthulhu');
   var R6 = pidOfHere(St6, 'bavarianilluminati');
   put(R6, 'pi-x', low.idx, 1);
@@ -1401,6 +1521,7 @@ function readyToAttack(pid) {
 
   /* --- 2..5, 7, 11: efectos, free move, cualquier jugador, sin unicidad --- */
   var S2 = fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me = 0, foe = 1;   // fresh() fija las facciones por indice: 0=Cthulhu, 1=Bavarian
   var nd = plant(me, 'r14-1', GOLDF.idx, 0);          // tokens 0 a proposito
   ok(nd && nd.resistanceOverride == null, 'P1-014 fixture: el grupo empieza con la Resistencia impresa (4)');
@@ -1459,6 +1580,7 @@ function readyToAttack(pid) {
      fijaba un valor que la cuenta de fuerza nunca leia. Este ataque es la
      unica forma de demostrar que la correccion surte efecto. */
   var S3 = fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   /* startGame() ALEATORIZA quien empieza: los dos pid NO son fijos. Derivar
      atacante y defensor de currentPid es obligatorio, o el motor rechaza el
      ataque con "No puedes tomar control de tu propio grupo". */
@@ -1486,10 +1608,12 @@ function readyToAttack(pid) {
 
   /* regresion: un objetivo EN LA MANO no tiene nodo, asi que debe usarse la carta */
   var S4 = fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var handCard = byName('Gordo Remora');   // Resistencia 0
   var atk4 = S4.currentPid, def4 = 1 - atk4;
-  var h4 = E._raw().players[def4].hand;
+  var h4 = E._raw().players[atk4].hand;
   for (var i2 = h4.length - 1; i2 >= 0; i2--) if (h4[i2] === handCard.idx) h4.splice(i2, 1);
+  E._raw().players[def4].hand = E._raw().players[def4].hand.filter(function (x) { return x !== handCard.idx; });
   h4.push(handCard.idx);
   plant(atk4, 'r14-atk2', TEXAS.idx, 1);
   var ready4 = readyToAttack(atk4);
@@ -1504,6 +1628,7 @@ function readyToAttack(pid) {
 
   /* --- 7. "at any time": se puede jugar con el turno del rival --- */
   var S5 = fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
   plant(me, 'r14-5', GOLDF.idx, 0);
   give(me, COMMIT);
   var turnsThrew = false, turnsErr = '';
@@ -1594,6 +1719,7 @@ function readyToAttack(pid) {
 
   /* --- 2. Messiah: la mecanica --- */
   var S1 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me = pidOfHere(S1, 'bavarian');
   /* tokens:0 a proposito: el texto NO dice "this is an action for...", asi que
    * jugar sobre un grupo sin ficha de accion debe funcionar. */
@@ -1613,6 +1739,7 @@ function readyToAttack(pid) {
 
   /* --- 3. Messiah: +2 por cada grupo Church que controles --- */
   var S2 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me2 = pidOfHere(S2, 'bavarian');
   ok(churches.length >= 2, 'P1-015 fixture: hay al menos 2 grupos con atributo church -> ' + churches.length);
   plant(me2, 'm15-c0', churches[0].idx, 1);
@@ -1626,6 +1753,7 @@ function readyToAttack(pid) {
 
   /* --- 4. Messiah: rechazos y unicidad --- */
   var S3 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me3 = pidOfHere(S3, 'bavarian');
   var rival3 = 1 - me3;
   give(me3, MESSIAH);
@@ -1645,6 +1773,7 @@ function readyToAttack(pid) {
 
   /* --- 5. "at any time EXCEPT during an attack": las dos mitades --- */
   var S4 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me4 = pidOfHere(S4, 'bavarian');
   plant(me4, 'm15-p4', personality.idx, 0);
   give(me4, MESSIAH);
@@ -1657,6 +1786,7 @@ function readyToAttack(pid) {
     (outOfTurnThrew ? ' -> ' + outOfTurnErr : ' -> turno de ' + s4b.currentPid));
   /* Ahora la otra mitad: con un ataque abierto debe rechazar. */
   var S5 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me5 = pidOfHere(S5, 'bavarian');
   var rival5 = 1 - me5;
   plant(me5, 'm15-atk', TEXAS.idx, 1);
@@ -1678,6 +1808,7 @@ function readyToAttack(pid) {
 
   /* --- 6. Angst: la mecanica y el doble costo --- */
   var S6 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me6 = pidOfHere(S6, 'bavarian');
   plant(me6, 'a15-psy', PSY.idx, 1);
   plant(me6, 'a15-place', place.idx, 1);
@@ -1700,6 +1831,7 @@ function readyToAttack(pid) {
 
   /* --- 7. Angst: rechazos --- */
   var S7 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me7 = pidOfHere(S7, 'bavarian');
   plant(me7, 'a15-pers', personality.idx, 1);
   plant(me7, 'a15-pl7', place.idx, 1);
@@ -1717,6 +1849,7 @@ function readyToAttack(pid) {
     'P1-015 el rechazo de Angst no toco ningun grupo');
   /* Sin token Illuminati: */
   var S8 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me8 = pidOfHere(S8, 'bavarian');
   plant(me8, 'a15-psy8', PSY.idx, 1);
   plant(me8, 'a15-pl8', place.idx, 1);
@@ -1729,6 +1862,7 @@ function readyToAttack(pid) {
 
   /* --- 8. goalPower: un cambio permanente SI cuenta para las metas --- */
   var S9 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me9 = pidOfHere(S9, 'bavarian');
   plant(me9, 'g15-p', personality.idx, 0);
   var before9 = E.goalStatus(me9).count;
@@ -1740,6 +1874,7 @@ function readyToAttack(pid) {
 
   /* --- 9. y el +10 de las cartas +10 SIGUE sin contar --- */
   var S10 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me10 = pidOfHere(S10, 'bavarian');
   plant(me10, 'g10-atk', TEXAS.idx, 1);
   var rival10 = 1 - me10;
@@ -1813,6 +1948,7 @@ function readyToAttack(pid) {
    * el Poder del grupo ayudante, sin bonificacion de faccion que se cuele. */
   function instantWith(helper) {
     var St = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+    allowTargetingRivals(); /* guardia de primer turno */
     var me = -1;
     for (var p = 0; p < St.players.length; p++) {
       if (String(St.players[p].illumId).replace(/\d+$/, '') === 'bavarianilluminati') { me = p; break; }
@@ -1936,6 +2072,7 @@ function readyToAttack(pid) {
   /* ---- 3) Mecanica: la Nacion queda violent y el efecto se nota en la
              FUERZA de un ataque, que es la lectura mas dura de todas ---- */
   var St = fresh('bavarianilluminati1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me = pidOfHere(St, 'bavarianilluminati');
   var opp = 1 - me;
   var NATION = nations.filter(function (c) {
@@ -2004,6 +2141,7 @@ function readyToAttack(pid) {
 
   /* ---- 5) Rechazos: no-Nacion, Nacion rival, y sin ficha ---- */
   var St5 = fresh('bavarianilluminati1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me5 = pidOfHere(St5, 'bavarianilluminati');
   var op5 = 1 - me5;
   /* OJO: este while SIN contador de guardia colgaba el proceso el 50% de las
@@ -2043,6 +2181,7 @@ function readyToAttack(pid) {
   /* A diferencia de las 15 cartas "+10" y las 10 de Power Increase, esta dice
      "during your turn", asi que jugarla en el turno del rival debe fallar. */
   var St6 = fresh('bavarianilluminati1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me6 = pidOfHere(St6, 'bavarianilluminati');
   var op6 = 1 - me6;
   /* OJO: `St6` es la COPIA que devuelve fresh(), no el estado vivo. Sus
@@ -2169,6 +2308,7 @@ function readyToAttack(pid) {
 
   /* --- 2. SIN ventana cuando nadie puede reaccionar: cero regresiones -------- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var S2 = E._raw();
   noCancelWindow();
   plantDeep(S2.currentPid, 'v-control', VICT.idx, 0, 3);
@@ -2188,6 +2328,7 @@ function readyToAttack(pid) {
 
   /* --- 3. La ventana se abre y el ataque queda PENDIENTE ------------------ */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var S3 = E._raw();
   var atk3 = S3.currentPid, def3 = 1 - S3.currentPid;
   give(def3, BG);
@@ -2208,6 +2349,7 @@ function readyToAttack(pid) {
 
   /* --- 4. Bodyguard CANCELA: control pareado, el MISMO ataque --------------- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var S4 = E._raw();
   noCancelWindow();
   var atk4 = S4.currentPid, def4 = 1 - S4.currentPid;
@@ -2218,6 +2360,7 @@ function readyToAttack(pid) {
      'P1-016 CONTROL: sin Bodyguard, el Car Bomb mata de verdad a ' + VICT.name);
 
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var S4b = E._raw();
   var atk4b = S4b.currentPid, def4b = 1 - S4b.currentPid;
   give(def4b, BG);
@@ -2242,6 +2385,7 @@ function readyToAttack(pid) {
 
   /* --- 5. El +6 se APLICA de verdad a un ataque a destruir normal ----------- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var S5 = E._raw();
   var atk5 = S5.currentPid, def5 = 1 - S5.currentPid;
   give(def5, BG);
@@ -2253,6 +2397,7 @@ function readyToAttack(pid) {
   E.resolvePendingAttack();
   var alive5 = readyToAttack(atk5);
   ok(alive5 !== null, 'P1-016 ambos jugadores completaron su primer turno (para declareAttack)');
+  nodeOf(atk5, 'a-grp').tokens = 1; /* Car Bomb gasto la ficha al sumar Poder; se repone para el ataque normal */
   E.declareAttack(atk5, 'destroy', { attackerUid: 'a-grp', uid: 'v-def' });
   var det5 = E.previewStrength();
   ok(det5.defBoosts === 6, 'P1-016 el +6 del Bodyguard entra en det.defBoosts de un ataque a destruir NORMAL');
@@ -2262,6 +2407,7 @@ function readyToAttack(pid) {
 
   /* --- 6. Talisman: +2 contra destruir, +12 contra Assassinations ---------- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var S6 = E._raw();
   var atk6 = S6.currentPid, def6 = 1 - S6.currentPid;
   give(def6, TAL);
@@ -2284,6 +2430,7 @@ function readyToAttack(pid) {
 
   /* --- 7. Unico por TALISMAN: el limite es GLOBAL, no por jugador ---------- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var S7 = E._raw();
   var atk7 = S7.currentPid, def7 = 1 - S7.currentPid;
   give(def7, TAL);
@@ -2301,6 +2448,7 @@ function readyToAttack(pid) {
 
   /* --- 8. Las validaciones que lanzan -------------------------------------- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var S8 = E._raw();
   give(S8.currentPid, BG);
   throws(function () { E.playPlot(S8.currentPid, BG.idx); },
@@ -2325,6 +2473,7 @@ function readyToAttack(pid) {
 
   /* --- 9. Cancelar dos veces el mismo ataque -------------------------------- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var S9 = E._raw();
   var atk9 = S9.currentPid, def9 = 1 - S9.currentPid;
   give(def9, BG);
@@ -2371,6 +2520,7 @@ function readyToAttack(pid) {
   function duel(attackerIdx, targetIdx, type) {
     type = type || 'destroy';
     fresh('bavarianilluminati1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
     noCancelWindow();
     var S0 = E._raw();
     var att = S0.currentPid, def = 1 - att;
@@ -2385,6 +2535,7 @@ function readyToAttack(pid) {
   /* Poder que el motor elige para un Disaster, leido del resultado del Instant Attack. */
   function disasterPower(plot, targetIdx) {
     fresh('bavarianilluminati1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
     noCancelWindow();
     var S0 = E._raw();
     var att = S0.currentPid, def = 1 - att;
@@ -2447,6 +2598,7 @@ function readyToAttack(pid) {
     'P1-020 Tidal Wave vs Finland = 24 -> ' + disasterPower(WAVE, FIN.idx));
   throws(function () {
     fresh('bavarianilluminati1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
     noCancelWindow();
     var S0 = E._raw(); var att = S0.currentPid, def = 1 - att;
     readyBoth(att);
@@ -2600,6 +2752,7 @@ function readyToAttack(pid) {
 
   // --- la raiz del Illuminati: 4 flechas ---
   fresh('bavarianilluminati1', 'servantsofcthulhu2');
+  allowTargetingRivals(); /* guardia de primer turno */
   var rp = E._raw().currentPid;
   var ru = rootOf(rp);
   nest(rp, ru, 'p1-23-a1', F[0].idx, 1);
@@ -2620,6 +2773,7 @@ function readyToAttack(pid) {
 
   // --- un titere cualquiera: 3 flechas ---
   fresh('bavarianilluminati1', 'servantsofcthulhu2');
+  allowTargetingRivals(); /* guardia de primer turno */
   var qp = E._raw().currentPid;
   nest(qp, rootOf(qp), 'p1-23-pup', F[0].idx, 1);
   nest(qp, 'p1-23-pup', 'p1-23-b1', F[1].idx, 1);
@@ -2639,6 +2793,7 @@ function readyToAttack(pid) {
   /* ============ P1-022: el Illuminati ataca con SU ficha ============ */
 
   fresh('bavarianilluminati1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var bp = pidOfBase('bavarianilluminati');
   var op = 1 - bp;
   var bru = rootOf(bp);
@@ -2667,6 +2822,7 @@ function readyToAttack(pid) {
 
   // --- sin ficha la raiz no ataca ---
   fresh('bavarianilluminati1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
   bp = pidOfBase('bavarianilluminati');
   op = 1 - bp;
   bru = rootOf(bp);
@@ -2679,6 +2835,7 @@ function readyToAttack(pid) {
 
   // --- la raiz no puede ser objetivo (regla :405) ---
   fresh('bavarianilluminati1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
   bp = pidOfBase('bavarianilluminati');
   op = 1 - bp;
   bru = rootOf(bp);
@@ -2692,6 +2849,7 @@ function readyToAttack(pid) {
 
   // --- la raiz no puede ayudar a un ataque ajeno ---
   fresh('bavarianilluminati1', 'shangrila1');
+  allowTargetingRivals(); /* guardia de primer turno */
   bp = pidOfBase('bavarianilluminati');
   op = 1 - bp;
   bru = rootOf(bp);
@@ -2725,6 +2883,7 @@ function readyToAttack(pid) {
      suficiente y un rodadero forzable. Devuelve los pids ya listos. */
   function mount(def, reactionIdx) {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var atk = readyToAttack(0);
     if (atk === null) return null;
     var S = E._raw();
@@ -2774,8 +2933,9 @@ function readyToAttack(pid) {
        applyAttackResult lo cuelga bajo la estructura del atacante (el AREA
        NEUTRAL es solo para cartas de mano y para el area neutral). El
        observable correcto es "el grupo cambio de dueño", no la aritmetica. */
-    var captured = st1.players[m1.atk].structure.children.some(function (n) { return n.uid === m1.vicUid; });
-    var stillThere = st1.players[m1.def].structure.children.some(function (n) { return n.uid === m1.vicUid; });
+    var inTreePB = function (root, uid) { if (root.uid === uid) return true; return (root.children || []).some(function (n) { return inTreePB(n, uid); }); };
+    var captured = inTreePB(st1.players[m1.atk].structure, m1.vicUid);
+    var stillThere = inTreePB(st1.players[m1.def].structure, m1.vicUid);
     ok(captured && !stillThere, 'P1-024 Bribery convierte el fallo en EXITO (el rival queda capturado) -> ' +
        'atacante=' + captured + ' rival=' + stillThere);
     ok(st1.players[m1.def].illumTokens === 0, 'P1-024 Bribery gasto TODAS las fichas del Illuminati');
@@ -2870,6 +3030,7 @@ function readyToAttack(pid) {
      esa mecanica (§38.6). ==== */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var me = readyToAttack(0);
     /* Las 15 Plot "+10" declaran todas un objetivo impreso (targetAlign o
      * targetAttr), asi que el grupo atacante se elige conforme a ese objetivo.
@@ -2914,6 +3075,7 @@ function readyToAttack(pid) {
      que segun las reglas significa "dejada en la mesa". ==== */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var me = readyToAttack(0);
     var LEAD = C.cards.filter(function (c) { return c.effect && c.effect.kind === 'power_increase'; })[0];
     ok(!!LEAD, 'P1-025 el mazo tiene una Plot Power Increase para el caso linkeado');
@@ -2985,6 +3147,7 @@ function readyToAttack(pid) {
   /* ==== 4) P1-026 — el poder de los Bavarianos es 1 vez por turno ==== */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var me = readyToAttack(0);
     plant(me, 'b1', VIOLENT.idx, 1); plant(1 - me, 'b2', PEACEFUL.idx, 1);
     E.declareAttack(me, 'destroy', { attackerUid: 'b1', uid: 'b2' });
@@ -3005,6 +3168,7 @@ function readyToAttack(pid) {
       'P1-026 el intento rechazado no consumio el uso');
     /* otra faccion no lo concede */
     fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var me2 = readyToAttack(0);   /* el 0 es Servants of Cthulhu: sin poder privilegiado */
     plant(me2, 'x1', VIOLENT.idx, 1); plant(1 - me2, 'x2', PEACEFUL.idx, 1);
     E.declareAttack(me2, 'destroy', { attackerUid: 'x1', uid: 'x2' });
@@ -3015,6 +3179,7 @@ function readyToAttack(pid) {
   /* ==== 5) P1-026 — la carta 346 Privileged Attack ==== */
   (function () {
     fresh('servantsofcthulhu1', 'bavarianilluminati1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var me = readyToAttack(0);
     var PA = C.cards[idx('privilegedattack')];
     ok(!!PA && PA.effect.kind === 'privileged_attack', 'P1-026 la carta 346 esta clasificada');
@@ -3054,6 +3219,7 @@ function readyToAttack(pid) {
      juega fuera de turno (esta en la lista `instant`). ==== */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var me = readyToAttack(0);
     var EMB = C.cards[idx('embezzlement')];
     ok(!!EMB && EMB.effect.kind === 'embezzlement', 'P1-027 la carta 249 esta clasificada');
@@ -3115,6 +3281,7 @@ function readyToAttack(pid) {
      de §57). ==== */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var me = readyToAttack(0);
     var EMB = C.cards[idx('embezzlement')];
     ok(!!EMB && EMB.effect.kind === 'embezzlement', 'P1-060 la carta 249 esta clasificada');
@@ -3171,6 +3338,7 @@ function readyToAttack(pid) {
   /* ==== 7) P1-027 — STOLING THE PLANS (374) ==== */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var me = readyToAttack(0);
     var STP = C.cards[idx('stealingtheplans')];
     ok(!!STP && STP.effect.kind === 'stealing_the_plans', 'P1-027 la carta 374 esta clasificada');
@@ -3207,6 +3375,7 @@ function readyToAttack(pid) {
      atacante gasta las fichas de los grupos que ya participaron y se repite. ==== */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var me = readyToAttack(0);
     var SB = C.cards[idx('thesecondbullet')];
     ok(!!SB && SB.effect.kind === 'second_bullet', 'P1-027 la carta 398 esta clasificada');
@@ -3314,6 +3483,7 @@ function readyToAttack(pid) {
      Bank Merger filtra por el ATRIBUTO `bank`, que no es ninguna ideologia (§23).
      El grupo que ya tenia ficha debe conservar EXACTAMENTE una, no dos. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   plant(0, 'b1', bank, 0);
   plant(0, 'b2', bank, 1);
   plant(0, 'x1', violent, 0);
@@ -3337,6 +3507,7 @@ function readyToAttack(pid) {
   /* --- 2) PLANO IDEOLOGIA. Reload! filtra por la ideologia `violent`: el Bank y el
      Criminal, aunque sean del mismo jugador, se quedan sin ficha. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   plant(0, 'v1', violent, 0);
   plant(0, 'b1', bank, 0);
   plant(0, 'c1', criminal, 0);
@@ -3352,6 +3523,7 @@ function readyToAttack(pid) {
      prevents them from getting Action tokens". Un grupo devastado o paralizado no
      la recibe; el sano de al lado, si. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   plant(0, 'v1', violent, 0);
   var dev = plant(0, 'v2', violent, 0); dev.devastated = true;
   var par = plant(0, 'v3', violent, 0); par.paralyzed = true;
@@ -3367,6 +3539,7 @@ function readyToAttack(pid) {
      anterior; los DOS son Violent, asi que los DOS deben recibir ficha. Es la
      prueba de que `walk` baja de verdad y de que no se filtra solo la raiz. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   plant(0, 'b1', bank, 0);
   plantUnder(0, 'b1', 'v1', violent, 0);
   plantUnder(0, 'v1', 'v2', violent, 0);
@@ -3381,6 +3554,7 @@ function readyToAttack(pid) {
      no dice "requires a matching group"— y se declara aqui para que no se lea como
      un fallo cuando aparezca. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   plant(0, 'b1', bank, 0);
   plant(0, 'v1', violent, 0);
   E._raw().players[0].illumTokens = 1; /* Unlimited: Full Moon cuesta accion de Illuminati */
@@ -3448,6 +3622,7 @@ function readyToAttack(pid) {
 
   /* ---- 1) El efecto: gana violent, pierde peaceful, y el +coste y el link ---- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var gi1 = gIdx('peaceful', null, 'violent');
   plant(0, 't1', gi1, 0);
   var S1 = E._raw();
@@ -3487,6 +3662,7 @@ function readyToAttack(pid) {
 
   /* ---- 2) El coste es DINAMICO: sin fichas suficientes RECHAZA con el total ---- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var gi2 = gIdx('peaceful', null, 'violent');
   plant(0, 't1', gi2, 0);
   var S2 = E._raw();
@@ -3503,6 +3679,7 @@ function readyToAttack(pid) {
 
   /* ---- 3) Pago con grupos propios: una ficha por grupo hasta alcanzar el coste --- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var gi3 = gIdx('violent', null, 'peaceful');   /* ya violent: no se dobla ni gana */
   plant(0, 't1', gi3, 0);
   var S3 = E._raw();
@@ -3533,6 +3710,7 @@ function readyToAttack(pid) {
 
   /* ---- 4) No se puede forzar la alineacion de un Illuminati ---- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var rootUid = E._raw().players[0].structure.uid;
   E._raw().players[0].illumTokens = 5;
   put(0, AT);
@@ -3542,6 +3720,7 @@ function readyToAttack(pid) {
 
   /* ---- 5) P1-028: Dictatorship marcaba el nodo? Privatization lo deshace ---- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   readyToAttack(0);
   var ni = gIdx(null, 'nation');
   var oppBefore = (C.cards[ni].alignments || []).indexOf('government') >= 0;
@@ -3639,6 +3818,7 @@ function readyToAttack(pid) {
         conservative Y corporate: +2 (corporate) +2 (conservative) +3 (ambos) = +7.
         Y un government+liberal NO se toca: el efecto no es "a todo el mundo". */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   plant(0, 'n1', 101, 0); plant(0, 'd1', 28, 0); plant(0, 'g1', 1, 0);
   put(0, BB);
   var r1 = E.playPlot(0, BB, null, {});
@@ -3663,6 +3843,7 @@ function readyToAttack(pid) {
         decir "your". Se declaran propias del que las juega: un grupo del rival
         con la misma alineacion queda intacto. Y el contador `affected` es 0. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   plant(1, 'r1', 101, 0);
   put(0, BB);
   var r2 = E.playPlot(0, BB, null, {});
@@ -3675,6 +3856,7 @@ function readyToAttack(pid) {
         AUTOREFERENCIAL (cada Weird se cuenta a si mismo), y el motor cuenta la
         estructura ENTERA del dueno: dos Weird => +2 de Resistencia a CADA uno. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   /* E.playResource SI exige turno propio (requireOwnMain), a diferencia de
      E.playPlot con una carta "instant". Hay que dejar al jugador 0 como actual
      de forma EXPLICITA: fresh() decide el turno inicial por la tirada mas
@@ -3704,6 +3886,7 @@ function readyToAttack(pid) {
         Poder IMPRESO 1 "become Criminal as well" = ANADE la alineacion, no la
         sustituye (sigue siendo Conservative). El filtro mira el Poder impreso. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   plant(0, 'g1', 1, 0); plant(0, 'd1', 28, 0); plant(0, 'n1', 101, 0);
   put(0, PC);
   E.playPlot(0, PC, null, {});
@@ -3719,6 +3902,7 @@ function readyToAttack(pid) {
   /* 5) 251 Energy Crisis: Poder -2 a corporate y Poder Y Resistencia -1 a los
         green. Un mismo grupo puede caer en dos clausulas (Al Gore es green). */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   plant(0, 'n1', 101, 0); plant(0, 'g1', 1, 0);
   var gR0 = C.cards[1].resistance, nR0 = C.cards[101].resistance;
   put(0, EC);
@@ -3734,6 +3918,7 @@ function readyToAttack(pid) {
         comprueba buscando en el mazo un coastal que NO sea Place: si existe, no
         puede llevar el +2, porque su unica clausula verde exige Place. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var coastalNonPlace = -1;
   C.cards.forEach(function (c) {
     if (coastalNonPlace < 0 && c.type === 'group' && (c.attributes || []).indexOf('coastal') >= 0
@@ -3839,6 +4024,7 @@ function readyToAttack(pid) {
 
   /* ==================== 1. 268 GOOD POLLS ==================== */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var atk1 = readyToAttack(1);
   ok(atk1 === 1, 'L3b 268 el jugador 1 es el turno actual (el que ATACA)');
   var pair = null;
@@ -3875,6 +4061,7 @@ function readyToAttack(pid) {
 
   /* ==================== 2. 418 WORLD HUNGER ==================== */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me2 = readyToAttack(0);
   ok(me2 === 0, 'L3b 418 el jugador 0 es el turno actual');
   var greens = withAttr('green'), banks = withAttr('bank'), medias = withAttr('media');
@@ -3907,6 +4094,7 @@ function readyToAttack(pid) {
 
   /* ============ 3a. 234 CURRENCY SPECULATION — Poder, y se consume al actuar ============ */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me3 = readyToAttack(0);
   ok(me3 === 0, 'L3b 234a el jugador 0 es el turno actual');
   ok(banks.length > 0, 'L3b 234 el mazo tiene bancos');
@@ -3935,6 +4123,7 @@ function readyToAttack(pid) {
 
   /* ============ 3b. 234 — Resistencia, y la vista previa NO lo gasta ============ */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var atk3 = readyToAttack(1);
   ok(atk3 === 1, 'L3b 234b el jugador 1 es el turno actual (el que ATACA)');
   plant(0, 'r', C.cards.indexOf(bank), 0);
@@ -3954,6 +4143,7 @@ function readyToAttack(pid) {
 
   /* ==================== 4. 355 RESISTANCE IS USELESS! ==================== */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me4 = readyToAttack(0);
   ok(me4 === 0, 'L3b 355 el jugador 0 es el turno actual');
   /* P1-032 (nuevo, L3b): los DIECIOCHO Illuminati del mazo tienen
@@ -4060,6 +4250,7 @@ function readyToAttack(pid) {
 
   /* ---- 1 + 2: 350 Reach Out ---- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(readyToAttack(0) === 0, 'L4 350 el jugador 0 tiene el turno');
   var aBank = ofAttr('bank'), aNon = otherGroup('bank');
   ok(!!aBank && !!aNon, 'L4 el mazo tiene un grupo bank y al menos uno de otro tipo');
@@ -4083,6 +4274,7 @@ function readyToAttack(pid) {
 
   /* rechazo por objetivo propio, y la carta NO se gasta */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(readyToAttack(0) === 0, 'L4 350 (rechazo) el jugador 0 tiene el turno');
   plant(0, 'own2', aBank.idx, 1);
   E._raw().players[0].illumTokens = 1;
@@ -4096,6 +4288,7 @@ function readyToAttack(pid) {
 
   /* ---- 3 + 4: 270 Gremlins ---- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(readyToAttack(0) === 0, 'L4 270 el jugador 0 tiene el turno');
   var aComp = ofAttr('computer');
   ok(!!aComp, 'L4 el mazo tiene un grupo computer');
@@ -4113,6 +4306,7 @@ function readyToAttack(pid) {
 
   /* modo takeResource: el Resource del rival vuelve a TU mano */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(readyToAttack(0) === 0, 'L4 270 takeResource el jugador 0 tiene el turno');
   giveResource(1, 'rz2', 203);
   put(0, C.cards[GR]);
@@ -4175,6 +4369,7 @@ function readyToAttack(pid) {
 
   /* 1) 381 Swiss Bank Account: +10, pero SOLO si el ataque sale del Illuminati */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var m1 = readyToAttack(0);
   ok(m1 === 0, 'L5a 381 el jugador 0 es el turno actual');
   plant(1, 'v1', LAWY, 0);
@@ -4189,6 +4384,7 @@ function readyToAttack(pid) {
 
   /* 1b) el mismo ataque pero desde un grupo que NO es el Illuminati: se rechaza */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var m1b = readyToAttack(0);
   ok(m1b === 0, 'L5a 381b el jugador 0 es el turno actual');
   var att1b = plant(0, 'a1', VIO, 1);
@@ -4204,6 +4400,7 @@ function readyToAttack(pid) {
 
   /* 2) 391: +20 a un ataque a destruir contra LOS ABOGADOS */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var m2 = readyToAttack(0);
   ok(m2 === 0, 'L5a 391 el jugador 0 es el turno actual');
   plant(1, 'lw', LAWY, 0);
@@ -4217,6 +4414,7 @@ function readyToAttack(pid) {
 
   /* 2b) el mismo ataque contra otro objetivo: se rechaza con el nombre oficial */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var m2b = readyToAttack(0);
   ok(m2b === 0, 'L5a 391b el jugador 0 es el turno actual');
   plant(1, 'ot', OTHER, 0);
@@ -4229,6 +4427,7 @@ function readyToAttack(pid) {
   /* 3) 415 Whispering Campaign: +15 contra una Personality, +10 contra otro,
         y el coste es la accion de un grupo Media */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var m3 = readyToAttack(0);
   ok(m3 === 0, 'L5a 415 el jugador 0 es el turno actual');
   var att3 = plant(0, 'a1', VIO, 1);
@@ -4248,6 +4447,7 @@ function readyToAttack(pid) {
 
   /* 3b) el mismo ataque contra un grupo que no es Personality: +10 */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var m3b = readyToAttack(0);
   ok(m3b === 0, 'L5a 415b el jugador 0 es el turno actual');
   plant(0, 'a1', VIO, 1);
@@ -4261,6 +4461,7 @@ function readyToAttack(pid) {
 
   /* 3c) sin ataque declarado no hay nada que reforzar */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var m3c = readyToAttack(0);
   ok(m3c === 0, 'L5a 415c el jugador 0 es el turno actual');
   put(0, C.cards[WC]);
@@ -4333,6 +4534,7 @@ function readyToAttack(pid) {
    *    leaderMod aumenta en 4*(shared-opp). Y el default intacto: antes de
    *    jugar la carta el termino tiene que ser exactamente 4*(shared-opp). */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me = readyToAttack(0);
   ok(me === 0, 'L5b el jugador 0 es el turno actual -> ' + me);
   plant(0, 'a1', pair.ai, 1);
@@ -4400,6 +4602,7 @@ function readyToAttack(pid) {
    *    con el mismo par. Se mide en juego limpio para que la comparacion sea
    *    solo el signo de las alineaciones. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   me = readyToAttack(0);
   ok(me === 0, 'L5b destructor: el jugador 0 es el turno actual -> ' + me);
   plant(0, 'a1', pair.ai, 1);
@@ -4485,6 +4688,7 @@ function readyToAttack(pid) {
   /* --- 1) MODO ACCION, Poder: +10 al Poder, y caduca al GASTAR LA FICHA
      ("If used with an action ... counts only for that action"). ---------- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me1 = readyToAttack(0);
   ok(me1 === 0, 'L5c el jugador 0 tiene el turno en el escenario 1 -> ' + me1);
   plant(0, 'w1', WEIRD, 1);
@@ -4514,6 +4718,7 @@ function readyToAttack(pid) {
 
   /* --- 2) MODO ACCION, Resistencia: el jugador elige el otro parametro. --- */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me2 = readyToAttack(0);
   ok(me2 === 0, 'L5c el jugador 0 tiene el turno en el escenario 2 -> ' + me2);
   plant(0, 'w1', WEIRD, 1);
@@ -4533,6 +4738,7 @@ function readyToAttack(pid) {
   /* --- 3) MODO DEFENSA por CONTEXTO (CONTROL: se defiende con su
      Resistencia) + caducidad "hasta el final del turno actual". ------------ */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me3 = readyToAttack(0);
   ok(me3 === 0, 'L5c el jugador 0 tiene el turno en el escenario 3 -> ' + me3);
   plant(0, 'atk', VIO, 1);
@@ -4567,6 +4773,7 @@ function readyToAttack(pid) {
   /* --- 4) MODO DEFENSA con un ataque a DESTRUIR: el objetivo se defiende con
      su PODER, y es la linea que anade el +10 de Poder al defenseBase. ------ */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me4 = readyToAttack(0);
   ok(me4 === 0, 'L5c el jugador 0 tiene el turno en el escenario 4 -> ' + me4);
   plant(0, 'atk', NOTW, 1);
@@ -4585,6 +4792,7 @@ function readyToAttack(pid) {
 
   /* --- 5) RECHAZOS: los tres calificadores del texto impreso. ------------ */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me5 = readyToAttack(0);
   ok(me5 === 0, 'L5c el jugador 0 tiene el turno en el escenario 5 -> ' + me5);
   plant(0, 'w1', WEIRD, 1);
@@ -4680,6 +4888,7 @@ function readyToAttack(pid) {
   /* 1) 210 Botched Contact: el grupo vuelve a la mano del rival y el takeover
    *    NO se devuelve (210 dice "pick another card", 359 dice "cannot"). */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var t1 = readyToAttack(0);
   ok(t1 === 0, 'L6 210 el jugador 0 es el turno actual (E.autoTakeover pide turno propio)');
   var ATK = gAttr('science') || GROUPS[0];
@@ -4719,6 +4928,7 @@ function readyToAttack(pid) {
    *    Se paga con grupos propios (illumTokens a 0) para ejercitar el camino de
    *    `payPower` + `payShareAlign` y no el atajo del Illuminati. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var t2 = readyToAttack(0);
   ok(t2 === 0, 'L6 359 el jugador 0 es el turno actual');
   var ATK2 = gAlign('violent', -1);
@@ -4751,6 +4961,7 @@ function readyToAttack(pid) {
   /* 3) 278 Hex: el Resource de un rival se destruye y va al descarte, y la carta
    *    no se puede jugar durante un ataque privilegiado. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var t3 = readyToAttack(0);
   ok(t3 === 0, 'L6 278 el jugador 0 es el turno actual');
   var MAGIC = gAttr('magic', 3);
@@ -4782,6 +4993,7 @@ function readyToAttack(pid) {
   /* 4) 259 Foiled!: un rival descarta su carta de Objetivo expuesta, por
    *    `discardPlot`, que es el unico punto de entrada al descarte. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var t4 = readyToAttack(0);
   ok(t4 === 0, 'L6 259 el jugador 0 es el turno actual');
   var GOAL = C.cards.filter(function (c) { return c.subtype === 'goal'; })[0];
@@ -4802,6 +5014,7 @@ function readyToAttack(pid) {
   /* 5) 356 Revolution!: +10 contra una Nacion normal y +20 si lleva la marca de
    *    Dictatorship, y la ficha la paga un grupo propio que NO este atacando. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var t5 = readyToAttack(0);
   ok(t5 === 0, 'L6 356 el jugador 0 es el turno actual');
   var NATION = gAttr('nation');
@@ -4821,6 +5034,7 @@ function readyToAttack(pid) {
   ok(hn && hn.tokens === 0, 'L6 356 el grupo que paga pierde su ficha');
   E._raw().attack = null;
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   readyToAttack(0);
   var N2 = gAttr('nation');
   var A2 = gAlign('violent', -1);
@@ -4836,6 +5050,7 @@ function readyToAttack(pid) {
   ok(boostSum() === 20, 'L6 356 +20 contra una Dictatorship -> ' + boostSum());
   E._raw().attack = null;
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   readyToAttack(0);
   var N3 = gAttr('nation');
   var A3 = gAlign('violent', -1);
@@ -4927,6 +5142,7 @@ function readyToAttack(pid) {
 
   /* ================= 1) 303 LOGIC BOMB: roba una de las Plot ocultas ======== */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   readyToAttack(0);
   var cia = CIA();
   ok(cia >= 0 && typeof C.cards[cia].power === 'number' && C.cards[cia].power >= 6,
@@ -4963,6 +5179,7 @@ function readyToAttack(pid) {
 
   /* ================= 2) 322 MUTUAL BETRAYAL: expone en numero igual ========= */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   readyToAttack(0);
   plant(0, 'p1', 12, 1);
   put(0, MB);
@@ -4992,6 +5209,7 @@ function readyToAttack(pid) {
 
   /* ================= 3) 242 DOUBLE-CROSS: el rival anula la espionaje ===== */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   readyToAttack(0);
   plant(0, 'p1', CIA(), 1);
   put(0, LB);
@@ -5018,6 +5236,7 @@ function readyToAttack(pid) {
 
   /* ================= 4) 386 THE AUDITOR FROM HELL: paga el Illuminati ======= */
   fresh('thenetwork1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   readyToAttack(0);
   raw().players[0].illumTokens = 1;
   put(0, AR);
@@ -5037,6 +5256,7 @@ function readyToAttack(pid) {
 
   /* ================= 5) 386 pagada por un grupo Computer (payAttrAny) ======= */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   readyToAttack(0);
   raw().players[0].illumTokens = 0;
   var gore = C.cards.findIndex(function (x) {
@@ -5056,6 +5276,7 @@ function readyToAttack(pid) {
 
   /* ================= 6) los cuatro rechazos impresos ======================== */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   readyToAttack(0);
   plant(0, 'p1', 12, 1); /* Brazil, Poder impreso 5: NO cumple el 6 de 303 */
   put(0, LB);
@@ -5184,6 +5405,7 @@ function readyToAttack(pid) {
 
   /* --- S1: 361 roba 3 Plot cards de SU mazo, gasta una ficha y se descarta --- */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'S1 fixture: el jugador 0 llega a su fase principal');
   putPlot(0, SL);
   plant(0, 'gS1', idOf(GD), 1);
@@ -5198,6 +5420,7 @@ function readyToAttack(pid) {
 
   /* --- S2: 361 sin ningun grupo con ficha se rechaza ----------------------- */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'S2 fixture: turno del 0 sin grupos colocados');
   putPlot(0, SL);
   throws(function () { E.playPlot(0, SL, null, {}); }, /ficha de accion disponible/,
@@ -5205,6 +5428,7 @@ function readyToAttack(pid) {
 
   /* --- S3: 411 QUEMA cartas del mazo (no al descarte) y da token extra ------- */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'S3 fixture: turno del 0 para 411');
   putPlot(0, VE);
   plant(0, 'gV', idOf(GD), 3);
@@ -5238,6 +5462,7 @@ function readyToAttack(pid) {
 
   /* --- S5: 411 respeta el techo impreso de diez y el de uno por grupo ------- */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'S5 fixture: turno del 0 para los techos de 411');
   putPlot(0, VE);
   plant(0, 'gV', idOf(GD), 1);
@@ -5252,6 +5477,7 @@ function readyToAttack(pid) {
 
   /* --- S6: 388/411 son "during your own turn": el rival no puede jugarlas --- */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'S6 fixture: es el turno del 0');
   putPlot(1, VE);
   putPlot(1, BS);
@@ -5262,6 +5488,7 @@ function readyToAttack(pid) {
 
   /* --- S7: 388 el techo de diez es la SUMA de mano + cima del mazo ---------- */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'S7 fixture: turno del 0 para 388');
   var GI = firstOfType('group');
   putPlot(0, BS);
@@ -5275,6 +5502,7 @@ function readyToAttack(pid) {
 
   /* --- S8: 388 el techo de tokens es "por cada GROUP", no por cada carta ----- */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'S8 fixture: turno del 0 limpio');
   var GI8 = firstOfType('group');
   putPlot(0, BS);
@@ -5287,6 +5515,7 @@ function readyToAttack(pid) {
 
   /* --- S9: 388 descarta de la mano y de la cima, y paga con tokens extra ----- */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'S9 fixture: turno del 0 para el 388 valido');
   var GI9 = firstOfType('group');
   putPlot(0, BS);
@@ -5321,6 +5550,7 @@ function readyToAttack(pid) {
    * por casualidad y el bug se escondia (~1/100).
    */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'S9b fixture: turno del 0 limpio');
   var GI9b = firstOfType('group');
   putPlot(0, BS);
@@ -5415,6 +5645,7 @@ function readyToAttack(pid) {
 
   /* --- S1: 233 aplaza el robo de Plot; el jugador elige una de las tres ---------- */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'L8b S1 fixture: el jugador 0 llega a su fase principal');
   var rS1 = placeHook(0, SKULL);
   ok(!!(rS1 && rS1.drawHook && rS1.drawHook.pick === 3),
@@ -5451,6 +5682,7 @@ function readyToAttack(pid) {
 
   /* --- S2: 367 aplaza tambien el robo de Grupo y permite cambiar por el fondo ------ */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'L8b S2 fixture: el jugador 0 llega a su fase principal');
   var rS2 = placeHook(0, TURIN);
   ok(!!(rS2 && rS2.drawHook && rS2.drawHook.deck === 'plotOrGroup'),
@@ -5473,6 +5705,7 @@ function readyToAttack(pid) {
 
   /* --- S3: 367 tambien cubre el robo de Plot ("Whenever you draw a Plot OR Group") - */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'L8b S3 fixture: el jugador 0 llega a su fase principal');
   placeHook(0, TURIN);
   var d3 = raw().plotDeck.length;
@@ -5489,6 +5722,7 @@ function readyToAttack(pid) {
 
   /* --- S4: no se puede terminar el turno con la eleccion abierta ------------------ */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'L8b S4 fixture: el jugador 0 llega a su fase principal');
   placeHook(0, SKULL);
   E.drawPlot(0);
@@ -5505,6 +5739,7 @@ function readyToAttack(pid) {
    * Se cambia la Illuminati del fixture en vez de escribir `illumTokens` a mano,
    * para no meter valores de motor dentro de un test. */
   fresh(firstOf('ufos'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'L8b S5 fixture: el jugador 0 llega a su fase principal');
   placeHook(0, TURIN);
   var stars5 = raw().players[0].illumTokens;
@@ -5533,6 +5768,7 @@ function readyToAttack(pid) {
 
   /* --- S6: una eleccion invalida se rechaza y NO destruye la ventana -------------- */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(myMain(0), 'L8b S6 fixture: el jugador 0 llega a su fase principal');
   placeHook(0, SKULL);
   E.drawPlot(0);
@@ -5982,6 +6218,11 @@ ok(!!L9c332 && !!L9c357 &&
   if (!grpL9) { ok(false, 'L9 el catalogo tiene un grupo con violent+weird'); return; }
 
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
+  /* El test avanza turnos: sin un titere, la regla de eliminacion (arreglada en
+     Fase 1) mataria a los jugadores tras su tercer turno. */
+  plant(0, 'l9keep0', grpL9.idx, 0);
+  plant(1, 'l9keep1', grpL9.idx, 0);
   for (var kL9 = 0; kL9 < 12; kL9++) {
     var stL9 = E.getState();
     if (stL9.phase === 'main' && stL9.currentPid === 0) break;
@@ -6034,6 +6275,7 @@ ok(!!L9c332 && !!L9c357 &&
 
   /* 357: sin grupos destruidos no es jugable. */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   for (var k2L9 = 0; k2L9 < 12; k2L9++) {
     var s3L9 = E.getState();
     if (s3L9.phase === 'main' && s3L9.currentPid === 0) break;
@@ -6623,12 +6865,14 @@ function ownMainTurnL12() {
 }
 
 fresh('adeptsofhermes1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
 ok(ownMainTurnL12(), 'L12 el fixture deja a P0 en su turno principal (control del camino feliz)');
 
 var IX = { deasil: 236, purge: 348, suicide: 378, weaklink: 400, warehouse: 413, ally: 233 };
 
 console.log('--- L12 / 378 Suicide Squad: la accion del Resource en juego ---');
 fresh('adeptsofhermes1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
 ok(ownMainTurnL12(), 'L12 378: el fixture deja a P0 en su turno principal');
 toHandL12(0, IX.suicide);
 E.playResource(0, IX.suicide);
@@ -6684,6 +6928,7 @@ ok(!resUidStillThere(0, uid378) && resUidStillThere(1, 'rivalRes2'),
 
 console.log('--- L12 / 236 Deasil Engine y 400 The Weak Link: NO mutan nada sin objetivo ---');
 fresh('adeptsofhermes1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
 ok(ownMainTurnL12(), 'L12 236/400: el fixture deja a P0 en su turno principal');
 plantRes(1, 'rivalResX', IX.ally);
 toHandL12(0, IX.deasil);
@@ -6807,6 +7052,7 @@ ok(copiesInHandL12(0, IX.weaklink) === 1 && E._raw().players[0].resources.length
   /* Arranque de partido + turno principal de P0, igual que en L12. */
   function beginL13() {
     fresh('adeptsofhermes1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     return ownMainTurnL12();
   }
 
@@ -7094,6 +7340,7 @@ function freshL14() {
   E.startGame();
   stripNegators22();
   deckOnlyL14(C14.seize); deckOnlyL14(C14.unlucky);
+  drainFixtureWindows(); /* ventana de suceso del reparto inicial, si la hay */
   E.resolvePendingTurnStart({ pass: true });
   return ownTurnL14();
 }
@@ -7324,6 +7571,7 @@ function goalsInHandL15(pid) {
 
 /* ---------- ESCENARIO 1 (aceptacion): la fila (2,6) cumple y la partida acaba por Goal ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 toHandL15(0, C15.kill);
 for (var i = 0; i < 6; i++) plant(0, 'gP' + i, idxOfId(C15.peaceful[i]), 0);
 destroyedL15(0, [C15.violent[0], C15.violent[1]]);
@@ -7344,6 +7592,7 @@ ok(stS1.players[0].exposedPlots.indexOf(C15.kill) >= 0, 'L15 S1 la Goal revelada
  * cuatro primeras piden 6/5/4/3 controladas, que aqui no hay. Si el motor evaluara
  * "la primera fila" en vez de "alguna fila", este escenario no ganaria. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 toHandL15(0, C15.kill);
 plant(0, 'gOnly1', idxOfId(C15.peaceful[0]), 0);
 destroyedL15(0, C15.violent.slice(0, 6));
@@ -7359,6 +7608,7 @@ ok(/Destroy 6 violent, control 1 peaceful/i.test(String(stS2.winner && stS2.winn
  * se cumple. La fila (5,3) queda a 3 destruidas y la (2,6) a 3 controladas: el
  * motor tiene que quedarse corto en LAS DOS columnas, no solo en una. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 toHandL15(0, C15.kill);
 for (var j = 0; j < 3; j++) plant(0, 'gN' + j, idxOfId(C15.peaceful[j]), 0);
 destroyedL15(0, [C15.violent[0], C15.violent[1]]);
@@ -7379,6 +7629,7 @@ ok(stS3.log.some(function (l) { return /Kill for Peace/.test(l.msg) && /NO se cu
  * groups". Mismo mecanismo, otro par. Si el motor leyera el par de la carta
  * equivocada, contaria Violent y Peaceful y no ganaria. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 toHandL15(0, C15.people);
 for (var m = 0; m < 6; m++) plant(0, 'gL' + m, idxOfId(C15.liberal[m]), 0);
 destroyedL15(0, [C15.conservative[0], C15.conservative[1]]);
@@ -7395,6 +7646,7 @@ ok(/2 conservative destruidos, 6 liberal controlados/.test(String(stS4.winner &&
  * escenario es el que convierte esa reconstruccion en algo COMPROBABLE: si la
  * tabla fuera incorrecta, el motor no la podria cumprir con Government/Violent. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 toHandL15(0, C15.wall);
 for (var n = 0; n < 6; n++) plant(0, 'gV' + n, idxOfId(C15.violent[n]), 0);
 destroyedL15(0, [C15.government[0], C15.government[1]]);
@@ -7411,6 +7663,7 @@ ok(/2 government destruidos, 6 violent controlados/.test(String(stS5.winner && s
  * combinacion en mano el limite sigue siendo 1 y el motor descarta el exceso al
  * final del turno (enforceGoalHandLimit). Observable: quedan 1, no 2. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 /* La mano de A se deja CON SOLO las 2 Goal cards. Motivo (medido): E.endTurn
  * aplica antes el limite de 5 Plots y descarta el EXCESO, y como las 2 Goal
  * cards se ponen al final de la mano ese descarte se las comería a ellas, no a
@@ -7431,6 +7684,7 @@ ok(goalsInHandL15(0).length === 1,
 /* CONTRASTE: la misma prueba con una Goal card que SI se combina. Sin el contraste,
  * este test pasaria igual si goalHandLimitOf devolviera siempre 1. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 var h15b = E._raw().players[0].hand;
 h15b.length = 0;
 h15b.push(C15.alt);
@@ -7504,6 +7758,7 @@ function playReorg19(pid, moves) {
 
 /* ---------- ESCENARIO 1 (aceptacion): dos grupos intercambian maeastre ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);                       /* asegura turno propio sin depender del dado */
 /* Illuminati -> Raiz(a) -> Raiz(b) -> Hoja(a), Hoja(b) */
 plantRoot19(0, 'ra', idxOfId('ninjas'));            /* p1 */
@@ -7544,6 +7799,7 @@ ok(st19.log.some(function (l) { return /juega Reorganization/.test(l.msg) && /1 
 /* El impreso dice "at any time DURING YOUR OWN turn". Este escenario mide esa
  * diferencia: en el turno del RIVAL la carta no se puede jugar. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 /* El bucle avanza SIEMPRE hasta localizar el turno del rival (pid 1). Con un
  * `if (rivalTurn19)` que solo mirase "ya es el turno del rival", el escenario se
  * saltaba entero cuando la tirada inicial daba el primer turno a A: verde con
@@ -7569,6 +7825,7 @@ if (rivalTurn19) {
 
 /* ---------- ESCENARIO 3: el movimiento se ELIGE; sin movimientos no hay jugada ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 plantRoot19(0, 'ra', idxOfId('ninjas'));
 plantRoot19(0, 'rb', idxOfId('voudonistas'));
@@ -7585,6 +7842,7 @@ ok(E._raw().players[0].hand.indexOf(C19.reorg) >= 0, 'L19 S3 tras el rechazo la 
  * motor desmontara sobre la marcha, 'g1' se habria movido ya y la accion Illuminati
  * habria desaparecido. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 plantRoot19(0, 'ra', idxOfId('ninjas'));
 plantRoot19(0, 'rb', idxOfId('voudonistas'));
@@ -7613,6 +7871,7 @@ ok(E._raw().players[0].hand.indexOf(C19.reorg) >= 0, 'L19 S4 tras el rechazo la 
 
 /* ---------- ESCENARIO 5: destino con flecha llena = rejeccion clara ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 plantRoot19(0, 'ra', idxOfId('ninjas'));
 plantRoot19(0, 'rb', idxOfId('voudonistas'));
@@ -7626,6 +7885,7 @@ ok(!!e19e && /dentro de sí mismo/i.test(e19e), 'L19 S5 mover un grupo bajo si m
  * protege esa refactorizacion: si el cuerpo se hubiera roto al moverlo, el
  * precedente P1-009 caeria aqui. */
 fresh(firstOf('bermuda'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);              /* E.organize exige turno propio (requireOwnMain) */
 plantRoot19(0, 'bx1', idxOfId('ninjas'));
 plantRoot19(0, 'bx2', idxOfId('voudonistas'));
@@ -7638,6 +7898,7 @@ ok(!!e19g && /dentro de sí mismo/i.test(e19g),
   'L19 S6 el mensaje de ciclo de E.organize es IDENTICO al de antes de la extraccion');
 /* Y una faccion que NO puede reorganizar gratis sigue sin poder. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);              /* E.organize exige turno propio (requireOwnMain) */
 plantRoot19(0, 'nx1', idxOfId('ninjas'));
 plantRoot19(0, 'nx2', idxOfId('voudonistas'));
@@ -7675,6 +7936,7 @@ function playUpheaval20(pid, choices) { return E.playPlot(pid, C20.upheaval, nul
 
 /* ---------- ESCENARIO 1 (aceptacion): los DOS jugadores descartan uno ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C20.upheaval);   /* la 408 tiene que estar EN LA MANO */
 endTurnOfL15(0);
 E._raw().players[0].illumTokens = 1;
@@ -7705,6 +7967,7 @@ ok(r20.players[0].hand.indexOf(C20.upheaval) < 0, 'L20 S1 la 408 sale de la mano
 
 /* ---------- ESCENARIO 2: "at any time" DE VERDAD -> se juega en el turno del rival ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C20.upheaval);   /* la 408 tiene que estar EN LA MANO */
 var itIsB20 = false;
 for (var t20 = 0; t20 < 8; t20++) {
@@ -7725,6 +7988,7 @@ if (itIsB20) {
 
 /* ---------- ESCENARIO 3: la eleccion es de CADA jugador y de SUS grupos ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C20.upheaval);   /* la 408 tiene que estar EN LA MANO */
 endTurnOfL15(0);
 E._raw().players[0].illumTokens = 1;
@@ -7740,6 +8004,7 @@ ok(E._raw().players[0].illumTokens === tk20b, 'L20 S3 y la accion Illuminati NO 
 
 /* ---------- ESCENARIO 4: jugador SIN grupos = eleccion nula; con grupos = obligatoria ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C20.upheaval);   /* la 408 tiene que estar EN LA MANO */
 endTurnOfL15(0);
 E._raw().players[0].illumTokens = 1;
@@ -7750,6 +8015,7 @@ ok(!e20c && uidsIn20(0).indexOf('a1') < 0,
   'L20 S4 un jugador SIN grupos acepta eleccion nula -> ' + (e20c || 'OK'));
 /* Y al reves: si tiene grupos, null se rechaza. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C20.upheaval);   /* la 408 tiene que estar EN LA MANO */
 endTurnOfL15(0);
 E._raw().players[0].illumTokens = 1;
@@ -7765,6 +8031,7 @@ ok(uidsIn20(1).indexOf('b1') >= 0, 'L20 S4 tras el rechazo el rival conserva su 
  * conditions": si el rival pierde su unico grupo, eso no puede contar como
  * destruido, asi que tampoco puede ser una eliminacion. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C20.upheaval);   /* la 408 tiene que estar EN LA MANO */
 endTurnOfL15(0);
 E._raw().players[0].illumTokens = 1;
@@ -7782,6 +8049,7 @@ ok(r20b.players[1].eliminated !== true,
 
 /* ---------- ESCENARIO 6: sin accion Illuminati no se juega ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C20.upheaval);   /* la 408 tiene que estar EN LA MANO */
 endTurnOfL15(0);
 E._raw().players[0].illumTokens = 0;
@@ -7842,6 +8110,7 @@ var KID18 = ['ninjas', 'voudonistas', 'urbangangs'];
  * de accion, asi que el coste "This is an action for that group or its master"
  * lo paga el propio objetivo. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand18(0, C18.one);
 make18(0, 'g18a', idxOfId('templars'), 1, KID18.slice(0, 3));
@@ -7859,6 +8128,7 @@ ok(E._raw().players[0].hand.indexOf(C18.one) < 0, 'L18 S1 298 sale de la mano tr
 /* 2 titeres = 1 flecha libre. 299 exige 1 o 2 y su efecto es "now has three
  * outgoing control arrows": LIBRE tiene que quedar en 3 exactas. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand18(0, C18.three);
 make18(0, 'g18b', idxOfId('templars'), 1, KID18.slice(0, 2));
@@ -7870,6 +8140,7 @@ ok(aS2.free === 3, 'L18 S2 "The target group NOW HAS THREE outgoing control arro
 
 /* La OTRA fila de la misma regla: 1 titere = 2 flechas libres. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand18(0, C18.three);
 make18(0, 'g18c', idxOfId('templars'), 1, KID18.slice(0, 1));
@@ -7881,6 +8152,7 @@ ok(arrows18('g18c').free === 3, 'L18 S2b tras 299 el grupo tiene 3 flechas libre
 /* Sin titeres = 3 flechas libres. 298 exige "<3" y 299 exige "1 o 2": con 3
  * las dos se rechazan. SeHrueba el CONTADOR tambien despues del rechazo. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand18(0, C18.one);
 hand18(0, C18.three);
@@ -7899,6 +8171,7 @@ ok(findNode(E._raw().players[0].structure, 'g18d').tokens === 1,
 
 /* ---------- ESCENARIO 4: "during your turn" + "You must control the target" ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand18(0, C18.one);
 make18(0, 'g18e', idxOfId('templars'), 1, KID18.slice(0, 3));
@@ -7913,6 +8186,7 @@ ok(/No es tu turno|comienzo de tu turno/i.test(e4b), 'L18 S4 "Play this card DUR
  * (bajo otro grupo de P0) y NO tiene ficha; el master si. Si el motor solo
  * mirara el objetivo, este escenario fallaria. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand18(0, C18.one);
 var mast = make18(0, 'm18', idxOfId('hollywood'), 1, []);
@@ -7928,6 +8202,7 @@ ok(arrows18('t18').extra === 1 && findNode(E._raw().players[0].structure, 'm18')
 
 /* Y el negativo: ni el objetivo ni su master tienen ficha. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand18(0, C18.one);
 var mast0 = make18(0, 'm18z', idxOfId('hollywood'), 0, []);
@@ -7940,6 +8215,7 @@ ok(arrows18('t18z').extra === 0 && tgt0.children.length === 3,
 
 /* ---------- ESCENARIO 6: "Duplicates of this card may not be used on the same group" ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand18(0, C18.one);
 /* 2a COPIA a mano, sin pasar por hand18(): hand18() purga las copias previas de la
@@ -8028,6 +8304,7 @@ function play16(pid, ix, targetUid, opts) {
 
 /* ==================== 207 Blood, Toil, Tears and Sweat ==================== */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C16.nwoOne);
 stripNwo16();
 plant(0, 'm207', C16.media4, 1);
@@ -8042,6 +8319,7 @@ ok(!!(r207 && r207.nwo && r207.paid && r207.paid.power === 4 && r207.discarded.l
 
 /* 207 sin ninguna NWO en juego: el motivo impreso y la ficha NO se gasta (P1-033). */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C16.nwoOne);
 stripNwo16();
 plant(0, 'm207b', C16.media4, 1);
@@ -8060,6 +8338,7 @@ ok(node16(0, 'm207b').tokens === 1 && raw16().players[0].exposedPlots.indexOf(C1
 
 /* 207 con Poder Media insuficiente: el mensaje dice CUANTO falta. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C16.nwoOne);
 stripNwo16();
 plant(0, 'm207c', C16.media2, 1);
@@ -8075,6 +8354,7 @@ ok(node16(0, 'm207c').tokens === 1 && raw16().players[0].exposedPlots.indexOf(C1
  * sus ids concretos. El Poder combinado sale de los dos jugadores, que es lo
  * unico que imprime 379 ("These groups may belong to more than one player!"). */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C16.reforms);
 stripNwo16();
 plant(0, 'm379a', C16.media4, 1);
@@ -8093,6 +8373,7 @@ ok(node16(0, 'm379a').tokens === 0 && node16(1, 'm379b').tokens === 0,
 
 /* 379 con menos de 6 combinados: el mensaje dice que puede usar grupos de cualquiera. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C16.reforms);
 stripNwo16();
 plant(0, 'm379c', C16.media4, 1);
@@ -8104,6 +8385,7 @@ ok(node16(0, 'm379c').tokens === 1 && raw16().players[0].exposedPlots.indexOf(C1
 
 /* ==================== 253 Exposed! ==================== */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C16.exposed);
 plant(0, 'm253', C16.media4, 1);
 plant(1, 's253', C16.secret, 1);
@@ -8124,6 +8406,7 @@ ok(!Array.isArray(node16(0, 'noSecret253').attrsRemoved) && node16(0, 'noSecret2
 
 /* 253 sin Media con Poder >= 4 (solo una de P2): el motivo impreso del coste. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C16.exposed);
 plant(0, 'm253b', C16.mediaW, 1);
 plant(1, 's253b', C16.secret, 1);
@@ -8138,6 +8421,7 @@ ok(!Array.isArray(node16(1, 's253b').attrsRemoved) && node16(0, 'm253b').tokens 
  * la restriccion impresa. El rival tiene Hollywood (liberal) y Tabloids (weird):
  * solo el liberal debe quedarse sin ficha. */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0, C16.scandal);
 ok(endTurnOfL15(0), 'L16 362 NO es "at any time": el actor necesita SU turno');
 plant(0, 'm362', C16.media4, 1);
@@ -8214,6 +8498,7 @@ function walkAll(nd,cb){ if(!nd)return; cb(nd); (nd.children||[]).forEach(functi
 
 /* --- S1: dos NWO del MISMO color -> la segunda DESHACE a la primera --- */
 fresh(firstOf('adepts'),firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0,C21.biggerbusiness);
 plant(0,'g21a',C21.madisonavenue,1);   /* corporate puro */
 plant(0,'g21b',C21.bigmedia,1);        /* liberal+straight */
@@ -8237,6 +8522,7 @@ ok(Object.keys(nwo21()).length===1,
 
 /* --- S2: dos NWO de color DISTINTO -> ambas se acumulan --- */
 fresh(firstOf('adepts'),firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0,C21.biggerbusiness);
 plant(0,'g21c',C21.madisonavenue,1);
 E.playPlot(0,C21.biggerbusiness,null,{});
@@ -8252,6 +8538,7 @@ ok(nwo21().yellow&&nwo21().blue&&Object.keys(nwo21()).length===2,
 
 /* --- S3: token_wither (World Hunger, blue) y su undo --- */
 fresh(firstOf('adepts'),firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 hand19(0,C21.worldhunger);
 plant(0,'g21e',GREEN21,1);
 plant(0,'g21f',C21.hollywood,1);        /* liberal: -2 Poder */
@@ -8333,6 +8620,7 @@ function playGift22() {
 
 /* ---------- S1 (aceptacion): Hoax anula la Plot; el efecto NO se aplica ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand22(0, C22.gift);
 hand22(1, C22.hoax);
@@ -8364,6 +8652,7 @@ ok(out22 && out22.lastPlotResult && out22.lastPlotResult.negated === true, 'L22 
 
 /* ---------- S2 (pass): nadie niega -> la Plot se juega de verdad ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand22(0, C22.gift);
 hand22(1, C22.hoax);
@@ -8380,6 +8669,7 @@ ok(!out22b.lastPlotResult || !out22b.lastPlotResult.negated, 'L22 S2 el retorno 
 
 /* ---------- S3: Secrets Man por la via de TODAS las fichas del Illuminati ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand22(0, C22.gift);
 hand22(1, C22.secrets);
@@ -8396,6 +8686,7 @@ ok(!inHand22(1, C22.secrets) && !inHand22(0, C22.gift), 'L22 S3 ambas cartas al 
 
 /* ---------- S4: Secrets Man por la via ALTERNATIVA (2 Plot de la cima) ---------- */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand22(0, C22.gift);
 hand22(1, C22.secrets);
@@ -8412,6 +8703,7 @@ ok(E._raw().players[1].illumTokens === 0, 'L22 S4 la via de las fichas no se cob
 /* ---------- S5: Computer Security solo anula Plot de Computers ---------- */
 /* (a) una Plot que NO concierne a Computers no ofrece la ventana */
 fresh(firstOf('adepts'), firstOf('network'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand22(0, C22.gift);
 hand22(1, C22.compsec);
@@ -8423,6 +8715,7 @@ ok(tg22d.tokens === 1, 'L22 S5a la Plot normal se juega sin interferencias');
 ok(inHand22(1, C22.compsec), 'L22 S5a Computer Security no se gasta');
 /* (b) una Plot que SI concierne a Computers abre la ventana */
 fresh(firstOf('adepts'), firstOf('network'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand22(0, C22.auditor);
 hand22(1, C22.compsec);
@@ -8437,6 +8730,7 @@ ok(out22c.lastPlotResult.negatable === true, 'L22 S5b el retorno declara que la 
 /* ---------- S6: los negativos ---------- */
 /* (a) jugar una carta de negacion desde la mano se rechaza con el motivo impreso */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand22(0, C22.hoax); /* P1-145: la carta va en la mano de QUIEN la juega, no en la del rival */
 ok(err22(function () { E.playPlot(0, C22.hoax, null); }).indexOf('immediately after any other Plot card is played') >= 0,
@@ -8449,6 +8743,7 @@ ok(err22(function () { E.resolvePendingNegation('pass'); }).indexOf('No hay ning
   'L22 S6b resolver sin ventana abierta da un error explicito');
 /* (c) coste insuficiente: Hoax exige Poder combinado 6 */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand22(0, C22.gift);
 hand22(1, C22.hoax);
@@ -8459,6 +8754,7 @@ ok(neg22() === null, 'L22 S6c sin Poder combinado 6 no hay ventana: la ventana e
 ok(tg22e.tokens === 1, 'L22 S6c la Plot se juega normalmente');
 /* (d) uno no puede anular su propia Plot */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand22(0, C22.gift);
 hand22(0, C22.hoax);
@@ -8468,6 +8764,7 @@ playGift22();
 ok(neg22() === null, 'L22 S6d "any OTHER Plot card": el actor no puede anular la suya');
 /* (e) con la ventana abierta no se puede jugar una SEGUNDA Plot */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand22(0, C22.gift);
 hand22(1, C22.hoax);
@@ -8482,6 +8779,7 @@ ok(n22f !== null && n22f.cardName === C.cards[C22.gift].name, 'L22 S6e la ventan
 ok(tg22g.tokens === 0, 'L22 S6e el efecto de la primera Plot sigue sin aplicarse');
 /* (f) no se puede negar con una carta que no es de negacion */
 fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
 endTurnOfL15(0);
 hand22(0, C22.gift);
 hand22(1, C22.hoax);
@@ -8514,6 +8812,7 @@ ok(C.cards[C23.merc].effect.kind === 'res_attack_bonus' &&
 
 function boot23() {
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   var m = readyToAttack(0);
   ok(m === 0, 'L23 el jugador 0 tiene el turno principal');
   return m;
@@ -8714,6 +9013,7 @@ function playCombo24(pid, ix, tgt, mi, oi) {
 /* S1 - playResource no aplica nada: combo_attack exige las DOS cartas y sale de la mano al resolverse. */
 {
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(turn24(0), 'L24 S1 el actor necesita SU turno');
   var ds = comboIdx24(D24);
   var as = comboIdx24(A24);
@@ -8733,6 +9033,7 @@ function playCombo24(pid, ix, tgt, mi, oi) {
 /* S2 - errores de validacion, todos con el motivo impreso y SIN tocar el estado. */
 {
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(turn24(0), 'L24 S2 el actor necesita SU turno');
   var ds = comboIdx24(D24), as = comboIdx24(A24);
   targetPlace24(0);
@@ -8755,6 +9056,7 @@ put24(0, as[0], 1); put24(0, as[1], 1);
 /* S3 - 380 Spasm of Violence: dos Assassinations sobre la MISMA Personality. */
 {
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(turn24(0), 'L24 S3 el actor necesita SU turno');
   var as = comboIdx24(A24);
   var pers3 = targetPersona24(0);
@@ -8769,6 +9071,7 @@ put24(0, as[0], 1); put24(0, as[1], 1);
 /* S4 - el Poder de la SEGUNDA se SUMA al Poder total: es lo unico que se hereda de ella. */
 {
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(turn24(0), 'L24 S4 el actor necesita SU turno');
   var ds = comboIdx24(D24);
   targetPlace24(0);
@@ -8854,6 +9157,7 @@ function privilege25() {
 /* ---------- S1: 194 Interference — un RIVAL le quita el privilegio al ataque ---------- */
 (function L25_S1() {
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(turn25(0), 'L25 S1: el atacante es el jugador 0 y le toca');
   abrirAtaque25('nsa25');
   ok(!!atk25(), 'L25 S1: hay un ataque declarado');
@@ -8880,6 +9184,7 @@ function privilege25() {
 /* ---------- S2: 226 Deep Agent — quita el privilegio Y lo bloquea para siempre ---------- */
 (function L25_S2() {
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(turn25(0), 'L25 S2: turno del atacante');
   abrirAtaque25('nsa25');
   privilege25();
@@ -8906,6 +9211,7 @@ function privilege25() {
 /* ---------- S3: 253 Ketchup — vuelve privilegiado un ataque a destruir un Government ---------- */
 (function L25_S3() {
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(turn25(0), 'L25 S3: turno del atacante');
   abrirAtaque25('nsa25');
   ok(atk25().privilege === false, 'L25 S3: el ataque arranca SIN privilegio (Ketchup lo concede)');
@@ -8933,6 +9239,7 @@ function privilege25() {
 
   /* (a) 194 sobre un ataque que NO es privilegiado */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(turn25(0), 'L25 S4a: turno del atacante');
   abrirAtaque25('nsa25');
   hand19(1, C25.interference);
@@ -8954,6 +9261,7 @@ function privilege25() {
 
   /* (c) 253 sobre un ataque a CONTROLAR: el impreso dice "any Attack to Destroy" */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(turn25(1), 'L25 S4c: turno del jugador 1 (que ataca)');
   plant(1, 'a25b', C25.ninjas, 1);
   plant(0, 't25c', C25.nsa, 0);
@@ -8967,6 +9275,7 @@ function privilege25() {
 
   /* (d) 253 sobre un objetivo que no es Government */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(turn25(0), 'L25 S4d: turno del atacante');
   /* Montaje explicito y NO con pop(): `plant` empuja al final de `children`, asi que
    * `pop()` no necesariamente quita el nodo recien plantado y dejaba DOS nodos con
@@ -8988,6 +9297,7 @@ function privilege25() {
 
   /* (e) 253 sobre un ataque que YA es privilegiado */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   ok(turn25(0), 'L25 S4e: turno del atacante');
   abrirAtaque25('nsa25');
   privilege25();
@@ -9067,6 +9377,7 @@ function err26(fn) { return throwMsgL14(fn); }
 /* ---------- S1: 187 Agent in Place — ve las Plot ocultas del rival y le hace descartar una ---------- */
 (function L26_S1() {
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.agent);
   hand22(1, C26.lot1);
   plant(0, 'a26', C26.nsa, 1);
@@ -9128,6 +9439,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* (a) 187 sin ninguna ficha de grupo propio: "requires an action by one group with a
    *     Power of 4 or more" — el grupo de Poder 3 NO paga (se mira el IMPRESO, como en 303). */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.agent);
   hand22(1, C26.lot1);
   plant(0, 'a26', C26.algore, 1);           /* Poder impreso 1 */
@@ -9142,6 +9454,7 @@ function err26(fn) { return throwMsgL14(fn); }
 
   /* (b) descartar una Plot que NO estaba entre las vistas */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.agent);
   hand22(1, C26.lot1);
   plant(0, 'a26', C26.nsa, 1);
@@ -9157,6 +9470,7 @@ function err26(fn) { return throwMsgL14(fn); }
 
   /* (c) el alcance de la ventana: 187 NO autoriza "exponer todas" */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.agent);
   hand22(1, C26.lot1);
   plant(0, 'a26', C26.nsa, 1);
@@ -9175,6 +9489,7 @@ function err26(fn) { return throwMsgL14(fn); }
 /* ---------- S3: 266 George the Janitor — el rival elige, y despues el jugador decide A CIEGAS ---------- */
 (function L26_S3() {
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.janitor);
   hand22(1, C26.lot1);
   hand22(1, C26.lot2);
@@ -9232,6 +9547,7 @@ function err26(fn) { return throwMsgL14(fn); }
 
   /* (a) rama "rest": "or expose all his other hidden Plots" */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.janitor);
   hand22(1, C26.lot1);
   hand22(1, C26.lot2);
@@ -9252,6 +9568,7 @@ function err26(fn) { return throwMsgL14(fn); }
 
   /* (b) la etapa 1 NO la puede resolver quien abrio la ventana */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.janitor);
   hand22(1, C26.lot1);
   plant(0, 'a26', C26.algore, 1);
@@ -9279,6 +9596,7 @@ function err26(fn) { return throwMsgL14(fn); }
 
   /* (e) no se puede decidir A CIEGAS sin que el rival haya elegido: se salta a la etapa 2 */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.janitor);
   hand22(1, C26.lot1);
   plant(0, 'a26', C26.algore, 1);
@@ -9296,6 +9614,7 @@ function err26(fn) { return throwMsgL14(fn); }
 /* ---------- S5: 395 The Internet Worm — quema las tres de cima SIN QUE NADIE LAS MIRE ---------- */
 (function L26_S5() {
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.worm);
   E._raw().players[0].illumTokens = 1;
 
@@ -9339,6 +9658,7 @@ function err26(fn) { return throwMsgL14(fn); }
 
   /* (a) un solo grupo Computer con Poder impreso 3 basta ("a total Power of 3 or more") */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.worm);
   E._raw().players[0].illumTokens = 0;
   plant(0, 'a26', C26.hackers, 1);          /* hackers: Poder impreso 3, computer */
@@ -9349,6 +9669,7 @@ function err26(fn) { return throwMsgL14(fn); }
 
   /* (b) Poder Computer TOTAL insuficiente: NO se gasta nada (dos pasadas, P1-033) */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.worm);
   E._raw().players[0].illumTokens = 0;
   plant(0, 'a26', C26.algore, 1);           /* computer, Poder impreso 1 */
@@ -9365,6 +9686,7 @@ function err26(fn) { return throwMsgL14(fn); }
 
   /* (c) un grupo NO computer con Poder 3 NO paga: el filtro de atributo es real */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.worm);
   E._raw().players[0].illumTokens = 0;
   plant(0, 'a26', C26.ama3, 1);              /* Poder impreso 3 pero NO computer */
@@ -9376,6 +9698,7 @@ function err26(fn) { return throwMsgL14(fn); }
 
   /* (d) y el Illuminati tiene prioridad: con ficha suya no hace falta ningun grupo */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.worm);
   E._raw().players[0].illumTokens = 1;
   var mazoD = raw26().plotDeck.length;
@@ -9385,6 +9708,7 @@ function err26(fn) { return throwMsgL14(fn); }
 
   /* (e) el mazo no llega a 3: el motivo es el oficial y no se cobra nada */
   fresh(firstOf('adepts'), firstOf('cthulhu'));
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, C26.worm);
   E._raw().players[0].illumTokens = 1;
   while (raw26().plotDeck.length > 1) raw26().plotDeck.pop();
@@ -9412,6 +9736,7 @@ function err26(fn) { return throwMsgL14(fn); }
 
   /* (a) NWO durante un ataque NORMAL abierto: la regla impresa lo PERMITE */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   var me = readyToAttack(0);
   plant(me, 'n1', VI.idx, 1); plant(1 - me, 'n2', PE.idx, 1);
   hand22(me, FEAR);
@@ -9424,6 +9749,7 @@ function err26(fn) { return throwMsgL14(fn); }
 
   /* (b) NWO durante un ataque PRIVILEGIADO: la regla impresa lo PROHIBE */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   me = readyToAttack(0);
   plant(me, 'n1', VI.idx, 1); plant(1 - me, 'n2', PE.idx, 1);
   hand22(me, FEAR);
@@ -9437,6 +9763,7 @@ function err26(fn) { return throwMsgL14(fn); }
 
   /* (c) regresion: en turno propio sin ataque la NWO sigue jugandose igual que en L21 */
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   hand22(0, FEAR);
   E.playPlot(0, FEAR, null, {});
   esc('S7c NWO en turno propio sin ataque sigue funcionando',
@@ -9451,6 +9778,7 @@ function err26(fn) { return throwMsgL14(fn); }
   function esc(txt, cond) { S.push([txt, cond]); }
   var THREE = idxOfId('letsgetreallyorganized');
   fresh('bavarianilluminati1', 'servantsofcthulhu1');   /* bavarian concede privilegio (P1-026) */
+  allowTargetingRivals(); /* guardia de primer turno */
   endTurnOfL15(0);   /* patron L18: llegar al turno principal propio */
   /* objetivo propio con UN hijo -> 2 flechas libres, rango valido de 299 (L18);
    * Gordo Remora (Poder 1, Res 0) para que la destruccion posterior sea determinista */
@@ -9488,6 +9816,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ---- S1: Forgery 260 — takeover automatico que duplica un Unique Resource en juego ---- */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var FO = idxOfId('forgery'); esc('S1a forgery emitida', FO !== null);
     var WH = -1;
     for (var w30 = 0; w30 < C.cards.length && WH < 0; w30++)
@@ -9516,6 +9845,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ---- S2: Payoff 333 — reacciona al duplicado de un rival y lo descarta ---- */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var PF = idxOfId('payoff'); esc('S2a payoff emitida', PF !== null);
     var MB = idxOfId('mediablitz'); esc('S2b mediablitz emitida', MB !== null);
     var GI = -1, MG = -1;
@@ -9553,6 +9883,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ---- S3: 18 and a Half Minute Gap 185 — anula la Plot del rival y se la queda ---- */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var GAP = idxOfId('18andahalfminutegap'); esc('S3a gap emitida', GAP !== null);
     var B10 = -1;
     for (var k30 = 0; k30 < C.cards.length && B10 < 0; k30++)
@@ -9590,6 +9921,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ---- S9: Fnord! 258 — re-tirada real con pago (cima del mazo de Grupos) ---- */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var FN = idxOfId('fnord'); esc('S9a fnord emitido', FN !== null);
     readyToAttack(0);
     if (!E._raw().players[0].structure.children.some(function (n) { return n.uid === 'a9'; })) plant(0, 'a9', anyGroupIdx(), 1);
@@ -9622,6 +9954,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ---- S9b: Fnord! rechaza rodaderos ajenos (pid !== P.pid) ---- */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var FN = idxOfId('fnord');
     readyToAttack(0);
     if (!E._raw().players[0].structure.children.some(function (n) { return n.uid === 'a9'; })) plant(0, 'a9', anyGroupIdx(), 1);
@@ -9646,6 +9979,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ---- S9c: Fnord! pago con 2 Grupos de la mano ---- */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var FN = idxOfId('fnord');
     readyToAttack(0);
     if (!E._raw().players[0].structure.children.some(function (n) { return n.uid === 'a9'; })) plant(0, 'a9', anyGroupIdx(), 1);
@@ -9674,6 +10008,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ---- S10: Crop Circles 232 — deck-search con coste Magic ---- */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var CC = idxOfId('cropcircles'); esc('S10a cropcircles emitido', CC !== null);
     var DRU = idxOfId('druids'); esc('S10b druids (Magic) disponible', DRU !== null);
     plant(0, 'm1', DRU, 1); /* grupo Magic CON token de acción */
@@ -9700,6 +10035,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ---- S10b: Crop Circles sin grupo Magic → throw (se purgan Magic de la estructura) ---- */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var CC = idxOfId('cropcircles');
     var st0 = E._raw().players[0].structure;
     st0.children = st0.children.filter(function (n) {
@@ -9734,6 +10070,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ---- S1: Fraternal Orders — 2 robos con su accion, 3º rechazado ---- */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var FO = idxOfId('fraternalorders');
     esc('S1-pre fraternalorders emitido', FO !== null);
     plant(0, 'fro', FO, 2);
@@ -9759,6 +10096,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ---- S2: Pentagon — 1 robo extra de Plot por grupo Corporate controlado ---- */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var PL = idxOfId('pentagon');
     var CG = null;
     C.cards.forEach(function (c, ix) {
@@ -9781,6 +10119,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ---- S3: PMM — ficha extra al grupo ligado al comienzo de cada turno ---- */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var PMM = idxOfId('perpetualmotionmachine');
     var GRP = anyGroupIdx();
     plant(0, 'g1', GRP, 0);
@@ -9797,6 +10136,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ---- S4: Let's You and Him Fight — pelea de 2 cartas ---- */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var LY = idxOfId('letsyouandhimfight');
     var G1 = anyGroupIdx(), G2 = anyGroupIdx() + 1;
     while (G2 === G1) G2++;
@@ -9818,6 +10158,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S4f: el rival tenia UNA sola carta → la pierde sin ventana ("he loses it") */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var LY = idxOfId('letsyouandhimfight');
     var G3 = anyGroupIdx();
     E._raw().players[1].hand = [];
@@ -9831,6 +10172,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S4h: sin ninguna carta de Grupo/Resource en la mano del rival → throw */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var LY = idxOfId('letsyouandhimfight');
     E._raw().players[1].hand = [];
     hand22(0, LY);
@@ -9842,6 +10184,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ---- S5: Senate Investigating Committee — bloqueo + fizzle en 2ª vez ---- */
   (function () {
     fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
     var SEN = idxOfId('senateinvestigatingcommittee');
     var PL5 = idxOfId('pentagon'); /* Government, Power 6 */
     plant(0, 'gov', PL5, 1);
@@ -9881,6 +10224,7 @@ function err26(fn) { return throwMsgL14(fn); }
     esc('S5l-pre Discordian disponible', !!did);
     if (did) {
       fresh('bavarianilluminati1', did);
+  allowTargetingRivals(); /* guardia de primer turno */
       var SEN = idxOfId('senateinvestigatingcommittee');
       var PL5 = idxOfId('pentagon');
       plant(0, 'gov2', PL5, 1);
@@ -9931,6 +10275,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S1 Brazil/Hawaii: la ficha extra va al controlador Corporate. */
   (function () {
         fresh(idxOf('bavarianilluminati1'), idxOf('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
         var R = E._raw();
     var BR = idxOf('brazil');
     var CORP = alignGroup('corporate', BR);
@@ -9951,6 +10296,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S2 England: dos fichas por turno. */
   (function () {
         fresh(idxOf('bavarianilluminati1'), idxOf('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
         var R = E._raw();
     var EN = idxOf('england');
     plant(0, 'eng', EN, 0);
@@ -9961,6 +10307,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S3 Russia: +4 directo +2 cualquier intento = +6 contra Communist. */
   (function () {
         fresh(idxOf('bavarianilluminati1'), idxOf('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
         var R = E._raw();
     var RU = idxOf('russia');
     var COM = groupWithAttr('communist', RU);
@@ -9996,6 +10343,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S4 Center for Weird Studies: descarta Plot, recarga grupo que ya actuo. */
   (function () {
         fresh(idxOf('bavarianilluminati1'), idxOf('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
         var R = E._raw();
     var CWS = idxOf('centerforweirdstudies');
     var GRP = alignGroup('peaceful', CWS);
@@ -10037,6 +10385,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S5 Market Manipulation: sin coste, Corporate opcional + Banks. */
   (function () {
         fresh(idxOf('bavarianilluminati1'), idxOf('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
         var R = E._raw();
     var MM = idxOf('marketmanipulation');
     var BK = groupWithAttr('bank', MM);
@@ -10059,6 +10408,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S6 Power Grab: segundo takeover (recurso) y el turno termina YA. */
   (function () {
         fresh(idxOf('bavarianilluminati1'), idxOf('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
         var R = E._raw();
     var PG = idxOf('powergrab');
     var RS = -1;
@@ -10076,6 +10426,7 @@ function err26(fn) { return throwMsgL14(fn); }
     ok(R.currentPid !== 0 || R.phase === 'begin' || R.turn > 0, 'S6c turno terminado inmediatamente (currentPid=' + R.currentPid + ' phase=' + R.phase + ')');
     /* S6d: sin takeover previo -> rechaza */
         fresh(idxOf('bavarianilluminati1'), idxOf('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
         var R = E._raw();
     hand22(0, PG); hand22(0, RS);
     readyToAttack(0);
@@ -10086,6 +10437,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S7 Weather Satellite: 2 fichas y modifica ataque a Destroy contra Place. */
   (function () {
         fresh(idxOf('bavarianilluminati1'), idxOf('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
         var R = E._raw();
     var WS = idxOf('weathersatellite');
     var PL = -1;
@@ -10131,6 +10483,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S8 defensivos: los kinds pasivos no se juegan desde la mano. */
   (function () {
         fresh(idxOf('bavarianilluminati1'), idxOf('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
         var R = E._raw();
     var BR = idxOf('brazil'), CWS = idxOf('centerforweirdstudies'), WS = idxOf('weathersatellite');
     hand22(0, BR); hand22(0, CWS); hand22(0, WS);
@@ -10158,6 +10511,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S1 Cyborg Soldiers: link a grupo Violent dobla su Power. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var R = E._raw();
       var CS = idxOfId('cyborgsoldiers');
       var VIO = firstBy33(function (cc) { return hasAl33(cc, 'violent'); });
@@ -10174,6 +10528,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S2 Necronomicon: link a Violent; link invalido rechazado. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var R = E._raw();
       var NC = idxOfId('necronomicon');
       var VIO = firstBy33(function (cc) { return hasAl33(cc, 'violent'); });
@@ -10192,6 +10547,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S3 Sucked Dry: x4 una accion; al gastar la accion se destruye sin contar. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var R = E._raw();
       var SK = idxOfId('suckeddryandcastaside');
       var G = anyGroupIdx();
@@ -10215,6 +10571,7 @@ function err26(fn) { return throwMsgL14(fn); }
        mientras la Goal esta EXPUSTA (goalCardsExposed), no jugandola. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var R = E._raw();
       var WW = idxOfId('worldwarthree');
       var NA1 = firstBy33(function (cc) { return hasAl33(cc, 'nation'); });
@@ -10234,6 +10591,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S5 And Stay Dead: grupo sellado no puede revivir por duplicado. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var R = E._raw();
       var SD = idxOfId('andstaydead');
       var MB = idxOfId('mediablitz');
@@ -10256,6 +10614,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S6 Head in a Jar: intercepta el ataque destroy contra Personality propia. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var R = E._raw();
       var HJ = idxOfId('headinajar');
       var PERS = -1; C.cards.forEach(function (cc, ii) { if (PERS < 0 && cc.subtype === 'personality') PERS = ii; });
@@ -10277,6 +10636,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S7 Counterspell: destruye un Resource Magic del atacante durante su ataque. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var R = E._raw();
       var CP = idxOfId('counterspell');
       var NC = idxOfId('necronomicon');
@@ -10303,6 +10663,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S8 Hidden City: +2 al Poder del Illuminati. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var R = E._raw();
       var HC = idxOfId('hiddencity');
       hand22(0, HC);
@@ -10315,6 +10676,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S9 Texas: cachea una Plot bajo el grupo; Unstash la devuelve. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var R = E._raw();
       var TX = idxOfId('texas');
       var B10 = -1; C.cards.forEach(function (cc, ii) { if (B10 < 0 && cc.type === 'plot' && cc.effect && cc.effect.kind === 'boost10') B10 = ii; });
@@ -10356,6 +10718,7 @@ function err26(fn) { return throwMsgL14(fn); }
   function logHas37(re) { return E._raw().log.some(function (l37) { return re.test(l37.msg); }); }
   function fresh37(a37, b37) {
     fresh(a37, b37);
+  allowTargetingRivals(); /* guardia de primer turno */
     var r37 = E._raw();
     var l37ids = ['coverup', 'arkofthecovenant', 'theholygrail', 'immortalityserum', 'soulburner', 'hitlersbrain', 'backlash', 'readmylips', 'deathmask'];
     function bad37(id37) { return l37ids.indexOf(id37) >= 0; }
@@ -10548,6 +10911,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S1 Clone Arrangers: pasiva +4 al controlar una Personality y revival. */
     (function () {
       fresh(idxOfId('bavarianillumi1') >= 0 ? idxOfId('bavarianilluminati1') : idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var R = E._raw();
       var CL = idxOfId('clonearrangers');
       var EL = idxOfId('elvis');
@@ -10578,6 +10942,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S2 Angel's Feather: exito del rival contra tu Peaceful se re-rollea. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var AF = idxOfId('angelsfeather');
       var PAC = -1; C.cards.forEach(function (cc, ii) { if (PAC < 0 && cc.type === 'group' && (cc.alignments || []).indexOf('peaceful') >= 0 && (cc.resistance || 0) <= 3) PAC = ii; }); /* peaceful alineacion + res 3 (min del dataset): evita el auto-fail */
       var ATQ = firstBy34(function (cc) { return hasAl34(cc, 'violent'); });
@@ -10588,6 +10953,7 @@ function err26(fn) { return throwMsgL14(fn); }
       var cal2 = { ov: 15 };
       var run2 = function () {
         fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
         plant(0, 'pac2', PAC, 1);
         plant(1, 'at2', ATQ, 1);
         readyToAttack(0);
@@ -10615,6 +10981,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S3 Censorship: +15 y Privilegiado a ataque S/C/G contra Media. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var CE = idxOfId('censorship');
       var GOV = alOnly34('government');
       var MED = firstBy34(function (cc) { return hasAl34(cc, 'media'); });
@@ -10652,6 +11019,7 @@ function err26(fn) { return throwMsgL14(fn); }
       (function () {
         var run34 = function () {
           fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
           plant(0, 'mg4', MAG, 1);
           plant(0, 'at4', AT4, 2);
           plant(1, 'tg4', TG, 1);
@@ -10694,6 +11062,8 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S1 — Bigfoot: ficha automatica por texto, cancela accion Media, +3 Green */
   (function () {
     fresh(idx36('bavarianilluminati1'), idx36('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
+    plant(0, 'keep36', anyGroupIdx(), 1); /* titere para no ser eliminado al avanzar 3 turnos */
     plant(1, 'pp', idx36('hollywood'), 2);
     findN36('pp').tokensAtTurnStart = 2;
     readyToAttack(0);
@@ -10724,6 +11094,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S2 — Hallucinations: cancela Personality, +3 a Destruirlo */
   (function () {
     fresh(idx36('bavarianilluminati1'), idx36('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var per = firstBy36(function (c36) { return c36.type === 'group' && c36.subtype === 'personality'; });
     plant(1, 'pe', idxOfId(per.id), 2); findN36('pe').tokensAtTurnStart = 2;
     readyToAttack(0);
@@ -10743,6 +11114,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S3 — Loch Ness: cancela Coastal Place, +4 destruir, +4 disaster */
   (function () {
     fresh(idx36('bavarianilluminati1'), idx36('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var coast = firstBy36(function (c36) { return c36.type === 'group' && attr36(c36, 'coastal'); });
     if (coast) {
       plant(1, 'co', idxOfId(coast.id), 2); findN36('co').tokensAtTurnStart = 2;
@@ -10771,6 +11143,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S4 — Frog God: exige ataque privilegiado, gasta ficha, abre interferencia */
   (function () {
     fresh(idx36('bavarianilluminati1'), idx36('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     readyToAttack(0);
     addRes36(0, idx36('thefroggod'));
     E.endTurn(); E.endTurn();
@@ -10791,6 +11164,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S5 — Mass Murder: deja sin fichas a un Media; coste Illuminati o Media P5 */
   (function () {
     fresh(idx36('bavarianilluminati1'), idx36('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     readyToAttack(0);
     plant(1, 'mm', idx36('hollywood'), 2);
     var ix36 = idx36('massmurder'); hand22(0, ix36);
@@ -10806,6 +11180,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S6 — Miracle Diet Plan: tripled en Science propio + fichas a 0 en rival */
   (function () {
     fresh(idx36('bavarianilluminati1'), idx36('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     readyToAttack(0);
     var sci = firstBy36(function (c36) { return c36.type === 'group' && attr36(c36, 'science'); });
     if (sci) {
@@ -10824,6 +11199,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S7 — Are We Having Fun Yet?: instantanea; cancela = devuelve ficha; coste Poder */
   (function () {
     fresh(idx36('bavarianilluminati1'), idx36('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     readyToAttack(0);
     plant(1, 'aw', idx36('hollywood'), 2); findN36('aw').tokensAtTurnStart = 2; findN36('aw').tokens = 1;
     var ix36 = idx36('arewehavingfunyet'); hand22(0, ix36);
@@ -10844,6 +11220,7 @@ function err26(fn) { return throwMsgL14(fn); }
       /* fase B: fallo curable -> ventana -> maskJoin cambia el resultado */
       (function () {
         fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
         plant(0, 'mg4', MAG, 1);
         plant(0, 'at4', AT4, 2);
         plant(1, 'tg4', TG, 1);
@@ -10866,6 +11243,7 @@ function err26(fn) { return throwMsgL14(fn); }
       /* fase C: maskPass deja el fallo tal cual */
       (function () {
         fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
         plant(0, 'mg4b', MAG, 1);
         plant(0, 'at4b', AT4, 2);
         plant(1, 'tg4b', TG, 1);
@@ -10888,6 +11266,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S5 Read My Lips: exito vs Personality propia abre decision; usar revierte. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var LIP = idxOfId('readmylips');
       var EL = idxOfId('elvis');
       var ATQ = firstBy34(function (cc) { return hasAl34(cc, 'violent'); });
@@ -10912,6 +11291,7 @@ function err26(fn) { return throwMsgL14(fn); }
     })();
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var LIP = idxOfId('readmylips');
       var EL = idxOfId('elvis');
       var ATQ = firstBy34(function (cc) { return hasAl34(cc, 'violent'); });
@@ -10932,6 +11312,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S6 Eat the Rich!: +10 y Privilegiado; objetivo con Power 6+ obligatorio. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var ER = idxOfId('eattherich');
       var MED = firstBy34(function (cc) { return hasAl34(cc, 'media'); });
       var TG = firstBy34(function (cc) { return !hasAl34(cc, 'media'); });
@@ -10948,6 +11329,7 @@ function err26(fn) { return throwMsgL14(fn); }
     })();
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var ER = idxOfId('eattherich');
       var MED = firstBy34(function (cc) { return hasAl34(cc, 'media'); });
       var TG = firstBy34(function (cc) { return !hasAl34(cc, 'media'); });
@@ -10967,6 +11349,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S7 Hammer of Thor: +2 en ataque propio (grupo Government) y -2 defendiendo vs Destroy. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var TH = idxOfId('hammerofthor');
       var GOV = firstBy34(function (cc) { return hasAl34(cc, 'government'); });
       var TG = firstBy34(function (cc) { return !hasAl34(cc, 'government'); });
@@ -10992,6 +11375,7 @@ function err26(fn) { return throwMsgL14(fn); }
     })();
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var TH = idxOfId('hammerofthor');
       var GOV = firstBy34(function (cc) { return hasAl34(cc, 'government'); });
       var ATQ = firstBy34(function (cc) { return hasAl34(cc, 'violent'); });
@@ -11012,6 +11396,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S8 Rogue Boomer: pasiva +5 vs Nation; el +10 destruye Place y descarta. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var RB = idxOfId('rogueboomer');
       var NAT = firstBy34(function (cc) { return hasAl34(cc, 'nation'); });
       var PLC = firstBy34(function (cc) { return cc.subtype === 'place'; });
@@ -11039,6 +11424,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S9 Sweepstakes Prize: link a Personality propia; pasiva +4; maximo 1. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var SW = idxOfId('sweepstakesprize');
       var EL = idxOfId('elvis');
       var TG = anyGroupIdx();
@@ -11062,6 +11448,7 @@ function err26(fn) { return throwMsgL14(fn); }
     /* S10 The Bronze Head: colocacion; su clausula es el comportamiento por defecto. */
     (function () {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       var BH = idxOfId('thebronzehead');
       readyToAttack(0);
       hand22(0, BH);
@@ -11103,11 +11490,13 @@ function err26(fn) { return throwMsgL14(fn); }
       var CL = idxOfId('clipperchip'), GOV = byAl35('government');
       ok(CL >= 0 && GOV >= 0, 'S1-pre cartas existen');
       fresh(I0, I1); readyToAttack(0);
+  allowTargetingRivals(); /* guardia de primer turno */
       plant(0, 'gov1', GOV, 1);
       hand22(0, CL);
       E.playResource(0, CL, null);
       ok(E._raw().players[0].resources.some(function (r) { return r.cardId === CL; }), 'S1a el chip entra en juego');
       fresh(I0, I1); readyToAttack(0);
+  allowTargetingRivals(); /* guardia de primer turno */
       hand22(0, CL);
       E.playResource(0, CL, null);
       E.endTurn(); E.endTurn(); /* transicion real de turno: beginTurn directo es no-op en fase main */
@@ -11120,12 +11509,14 @@ function err26(fn) { return throwMsgL14(fn); }
       var MM = idxOfId('midasmill'), COA = byAl35('coastal'), NOCO = byAl35('straight', ['coastal']);
       ok(MM >= 0 && COA >= 0, 'S2-pre cartas existen');
       fresh(I0, I1); readyToAttack(0);
+  allowTargetingRivals(); /* guardia de primer turno */
       plant(0, 'co2', COA, 1);
       hand22(0, MM);
       E.playResource(0, MM, 'co2');
       var e2 = E._raw().players[0].resources.filter(function (r) { return r.cardId === MM; })[0];
       ok(e2 && e2.linkedTo === 'co2', 'S2a enlazado al grupo Coastal');
       fresh(I0, I1); readyToAttack(0);
+  allowTargetingRivals(); /* guardia de primer turno */
       hand22(0, MM);
       E.playResource(0, MM, null);
       var iu2 = null;
@@ -11133,6 +11524,7 @@ function err26(fn) { return throwMsgL14(fn); }
       ok(iu2 && (iu2.powerMods || []).some(function (p) { return p.name === 'Midas Mill' && p.v === 2; }), 'S2b modo Illuminati: powerMods +2');
       if (NOCO >= 0) {
         fresh(I0, I1); readyToAttack(0); /* S2b gasto la Resource del turno: estado limpio */
+  allowTargetingRivals(); /* guardia de primer turno */
         plant(0, 'nc2', NOCO, 1);
         hand22(0, MM);
         var m2 = tMsg(function () { E.playResource(0, MM, 'nc2'); });
@@ -11145,12 +11537,14 @@ function err26(fn) { return throwMsgL14(fn); }
       var BK = idxOfId('bookofkells'), MAG = byAl35('magic');
       ok(BK >= 0 && MAG >= 0, 'S3-pre cartas existen');
       fresh(I0, I1); readyToAttack(0);
+  allowTargetingRivals(); /* guardia de primer turno */
       hand22(0, BK);
       E.playResource(0, BK, null);
       var iu3 = null;
       (function w(n) { if (iu3) return; if (n.cardId === E._raw().players[0].illumId) { iu3 = n; return; } (n.children || []).forEach(w); })(E._raw().players[0].structure);
       ok(iu3 && (iu3.powerMods || []).some(function (p) { return p.name === 'Book of Kells' && p.v === 1; }), 'S3a modo Illuminati: powerMods +1');
       fresh(I0, I1); readyToAttack(0);
+  allowTargetingRivals(); /* guardia de primer turno */
       plant(0, 'mg3', MAG, 1);
       hand22(0, BK);
       E.playResource(0, BK, 'mg3');
@@ -11182,6 +11576,7 @@ function err26(fn) { return throwMsgL14(fn); }
       });
       ok(SP >= 0 && PER >= 0 && ORG >= 0, 'S4-pre par Personality/Organization apto existe');
       fresh(I0, I1); readyToAttack(0);
+  allowTargetingRivals(); /* guardia de primer turno */
       plant(0, 'per4', PER, 1);
       plant(0, 'org4', ORG, 1);
       hand22(0, SP);
@@ -11207,6 +11602,7 @@ function err26(fn) { return throwMsgL14(fn); }
       C.cards.forEach(function (cc, ii) { if (COR < 0 && cc.type === 'group' && ((cc.alignments || []).indexOf('corporate') >= 0 || (cc.attributes || []).indexOf('corporate') >= 0) && (cc.power || 0) >= 4) COR = ii; });
       ok(CM >= 0 && COR >= 0, 'S5-pre Corporate Power 4+ existe');
       fresh(I0, I1); readyToAttack(0);
+  allowTargetingRivals(); /* guardia de primer turno */
       plant(0, 'cor5', COR, 1);
       var before = String(E.getState().victoryStatus[0].progress.groups).split('/')[0];
       hand22(0, CM);
@@ -11225,11 +11621,13 @@ function err26(fn) { return throwMsgL14(fn); }
       var PEAC = idxOfId('antiwaractivists'); if (PEAC == null) PEAC = byAl35('peaceful');
       ok(LI >= 0 && VIO >= 0 && PEAC >= 0, 'S6-pre par violento/pacifista existe');
       fresh(I0, I1);
+  allowTargetingRivals(); /* guardia de primer turno */
       plant(0, 'vio6', VIO, 1);
       plant(1, 'pea6', PEAC, 1);
       readyToAttack(0);
       var t1 = rollTotal35([0.01, 0.01], function () { E.declareAttack(0, 'control', { attackerUid: 'vio6', uid: 'pea6' }); });
       fresh(I0, I1);
+  allowTargetingRivals(); /* guardia de primer turno */
       plant(0, 'vio6', VIO, 1);
       plant(1, 'pea6', PEAC, 1);
       readyToAttack(0);
@@ -11255,11 +11653,13 @@ function err26(fn) { return throwMsgL14(fn); }
       ok(SO >= 0 && VIO >= 0 && PEAC >= 0, 'S7-pre existe');
       var res7 = C.cards[PEAC].resistance;
       fresh(I0, I1);
+  allowTargetingRivals(); /* guardia de primer turno */
       plant(0, 'vio7', VIO, 1);
       plant(1, 'pea7', PEAC, 1);
       readyToAttack(0);
       var t1 = rollTotal35([0.01, 0.01], function () { E.declareAttack(0, 'control', { attackerUid: 'vio7', uid: 'pea7' }); });
       fresh(I0, I1);
+  allowTargetingRivals(); /* guardia de primer turno */
       plant(0, 'vio7', VIO, 1);
       plant(1, 'pea7', PEAC, 1);
       readyToAttack(0);
@@ -11281,11 +11681,13 @@ function err26(fn) { return throwMsgL14(fn); }
       ok(FS >= 0 && PER >= 0 && ATQ >= 0, 'S8-pre existe');
       /* (a) differential +10 en defensa contra Intento de Destruir */
       fresh(I0, I1);
+  allowTargetingRivals(); /* guardia de primer turno */
       plant(0, 'per8', PER, 1);
       plant(1, 'at8', ATQ, 1);
       readyToAttack(1);
       var t1 = rollTotal35([0.01, 0.01], function () { E.declareAttack(1, 'destroy', { attackerUid: 'at8', uid: 'per8' }); });
       fresh(I0, I1);
+  allowTargetingRivals(); /* guardia de primer turno */
       plant(0, 'per8', PER, 1);
       plant(1, 'at8', ATQ, 1);
       readyToAttack(0);
@@ -11297,6 +11699,7 @@ function err26(fn) { return throwMsgL14(fn); }
       ok(t1 != null && t2 != null && t2 === t1 - 10, 'S8b +10 defensivo (' + t1 + ' -> ' + t2 + ')');
       /* (b) captura: el saucer viaja con la Personality */
       fresh(I0, I1);
+  allowTargetingRivals(); /* guardia de primer turno */
       plant(0, 'per8', PER, 1);
       plant(1, 'at8', ATQ, 1);
       readyToAttack(0);
@@ -11307,6 +11710,7 @@ function err26(fn) { return throwMsgL14(fn); }
       ok(E._raw().players[1].resources.some(function (r) { return r.cardId === FS; }), 'S8c el saucer es capturado con su Personality');
       /* (d) modo sin link: takeover extra de Resource pagando el Plot de cima */
       fresh(I0, I1);
+  allowTargetingRivals(); /* guardia de primer turno */
       readyToAttack(0);
       hand22(0, FS);
       E.playResource(0, FS, null);
@@ -11342,6 +11746,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S1 - Annual Convention */
   (function () {
     fresh(idx38('bavarianilluminati1'), idx38('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var place = firstBy38(function (c38) { return c38.type === 'group' && c38.subtype === 'place'; });
     var org = firstBy38(function (c38) { return c38.type === 'group' && c38.subtype === 'organization'; });
     if (!place || !org) { ok38(true, 'L38.S1 SKIP sin place/organization'); return; }
@@ -11364,6 +11769,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S2 - Bimbo at Eleven */
   (function () {
     fresh(idx38('bavarianilluminati1'), idx38('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var per = firstBy38(function (c38) { return c38.type === 'group' && c38.subtype === 'personality'; });
     var media = firstBy38(function (c38) { return c38.type === 'group' && attr38(c38, 'media'); });
     if (!per || !media) { ok38(true, 'L38.S2 SKIP sin personality/media'); return; }
@@ -11382,6 +11788,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S3 - Blitzkrieg */
   (function () {
     fresh(idx38('bavarianilluminati1'), idx38('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var g38 = firstBy38(function (c38) { return c38.type === 'group'; });
     plant(1, 'bzT', idxOfId(g38.id), 1);
     plant(0, 'bzA', idxOfId(g38.id), 2);
@@ -11393,12 +11800,13 @@ function err26(fn) { return throwMsgL14(fn); }
     ok38(E._raw().lastCapture && E._raw().lastCapture.pid === 0, 'L38.S3a captura registrada');
     var ix38 = idx38('blitzkrieg'); hand22(0, ix38);
     E.playPlot(0, ix38, null, null);
-    ok38(findN38('bzT').tokens === 2, 'L38.S3b Blitzkrieg: ficha extra en el grupo capturado');
+    ok38(findN38('bzT').tokens === 1, 'L38.S3b Blitzkrieg: 1 ficha (el capturado nace sin ficha; Blitzkrieg da la suya) -> ' + findN38('bzT').tokens);
   })();
 
   /* S4 - The Stars are Right */
   (function () {
     fresh(idx38('bavarianilluminati1'), idx38('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     readyToAttack(0);
     var res38 = firstBy38(function (c38) { return c38.type === 'resource'; });
     var ix38 = idx38('thestarsareright'); hand22(0, ix38);
@@ -11412,6 +11820,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S5 - March on Washington */
   (function () {
     fresh(idx38('bavarianilluminati1'), idx38('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     readyToAttack(0);
     var media = firstBy38(function (c38) { return c38.type === 'group' && attr38(c38, 'media'); });
     plant(1, 'mmT', idxOfId(media.id), 2);
@@ -11429,6 +11838,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S6 - Faction Fight */
   (function () {
     fresh(idx38('bavarianilluminati1'), idx38('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var g38 = firstBy38(function (c38) { return c38.type === 'group' && !attr38(c38, 'peaceful'); });
     plant(1, 'ffT', idxOfId(g38.id), 1);
     plant(0, 'ffA', idxOfId(g38.id), 2);
@@ -11466,6 +11876,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S1 — Eliza: enlace Computer, ficha extra por turno, crash con 11/12 */
   (function () {
     fresh(idx39('bavarianilluminati1'), idx39('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var comp = firstBy39(function (c39) { return c39.type === 'group' && attr39(c39, 'computer'); });
     if (!comp) { ok39(true, 'L39.S1 SKIP sin grupo Computer'); return; }
     plant(0, 'cg', idxOfId(comp.id), 1);
@@ -11491,6 +11902,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S2 — Unmasked!: cambia tu Illuminati */
   (function () {
     fresh(idx39('bavarianilluminati1'), idx39('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var pl0 = E._raw().players[0];
     var other39 = firstBy39(function (c39) { return c39.type === 'illuminati' && c39.id !== 'bavarianilluminati1'; });
     if (!other39) { ok39(true, 'L39.S2 SKIP sin segunda Illuminati'); return; }
@@ -11506,6 +11918,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S3 — Nice Idea. It's Mine Now.: roba la Goal del rival */
   (function () {
     fresh(idx39('bavarianilluminati1'), idx39('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var goal39 = firstBy39(function (c39) { return c39.type === 'plot' && c39.effect && c39.effect.kind === 'goal'; });
     if (!goal39) { ok39(true, 'L39.S3 SKIP sin Goal cards'); return; }
     /* El motor roba la PRIMERA Goal en mano del rival: si el reparto aleatorio
@@ -11554,27 +11967,27 @@ function err26(fn) { return throwMsgL14(fn); }
      oficial L40: antes volvia a la mano) y el que no es el dueno la agarra. */
   (function () {
     fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var R40 = E._raw();
     var GA40 = anyGroupIdx();
     var GH40 = -1; for (var i40 = 0; i40 < C.cards.length; i40++) if (C.cards[i40].type === 'group' && i40 !== GA40) { GH40 = i40; break; }
+    /* L40.S1 (OBD): un takeover fallido desde la mano manda la carta al AREA
+       NEUTRAL (no al descarte). Vultures, que exige que se haya DESCARTADO, ya no
+       tiene disparador en OBD. */
     for (var q40 = 0; q40 < R40.players.length; q40++) R40.players[q40].hand = R40.players[q40].hand.filter(function (ix) { return ix !== GH40; });
-    R40.players[0].hand.push(GH40);
+    R40.players[1].hand.push(GH40);
     plant(1, 'vA', GA40, 2);
     findN40('vA').powerOverride = 15;
     if (readyToAttack(1) == null) { ok40(true, 'L40.S1 SKIP sin turno de ataque'); return; }
     E.declareAttack(1, 'control', { attackerUid: 'vA', handIdx: GH40 });
     ok40(!!(E._raw().attack && E._raw().attack.handTarget), 'L40.S1a el objetivo de mano queda registrado');
     withMock40([0.99, 0.99], function () { E.resolveAttack(); }); /* 11-12: fallo siempre */
-    ok40(E._raw().groupDiscard.indexOf(GH40) >= 0 && !handHas40(0, GH40), 'L40.S1b el takeover fallido DESCARTA la carta de mano');
-    ok40(!!(E._raw().lastHandFail && E._raw().lastHandFail.cardId === GH40 && E._raw().lastHandFail.turn === E._raw().turn), 'L40.S1c lastHandFail registrado este turno');
+    ok40(R40.neutralArea.some(function (n40) { return n40.cardId === GH40; }) && !handHas40(1, GH40),
+      'L40.S1b el takeover fallido desde la mano manda la carta al AREA NEUTRAL');
+    ok40(R40.groupDiscard.indexOf(GH40) < 0, 'L40.S1c la carta NO se descarta');
     var vul40 = idx40('vultures'); hand22(1, vul40);
-    E.playPlot(1, vul40, null, null);
-    ok40(handHas40(1, GH40) && E._raw().groupDiscard.indexOf(GH40) < 0, 'L40.S1d Vultures: la carta descartada pasa a TU mano');
-    ok40(logHas40(/pasa a tu mano/), 'L40.S1e log de Vultures');
-    E._raw().currentPid = 0;
-    E._raw().lastHandFail = { failerPid: 0, cardId: GA40, turn: E._raw().turn };
-    var m40 = tMsg40(function () { var iv = idx40('vultures'); hand22(0, iv); E.playPlot(0, iv, null, null); });
-    ok40(/es TUYA/.test(m40 || ''), 'L40.S1f no puedes agarrar una carta fallada por ti');
+    var m40v = tMsg40(function () { E.playPlot(1, vul40, null, null); });
+    ok40(/ningun rival ha fallado/.test(m40v || ''), 'L40.S1d Vultures no tiene disparador en OBD (no hay descarte)');
   })();
 
   /* S2 — Hat Trick: descartas Hat Trick y el Plot que acabas de usar vuelve a
@@ -11582,6 +11995,7 @@ function err26(fn) { return throwMsgL14(fn); }
      coste de su propio efecto, p.ej. deck_burn exige accion de Illuminati). */
   (function () {
     fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var R40 = E._raw(); R40.currentPid = 0;
     plant(0, 'pago', anyGroupIdx(), 2);
     var hat40 = idx40('hattrick'); hand22(0, hat40);
@@ -11605,6 +12019,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S3 — An Offer You Can't Refuse: 2 Plots extra a cambio del robo de Grupo. */
   (function () {
     fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var R40 = E._raw(); R40.currentPid = 0;
     var off40 = idx40('anofferyoucantrefuse'); hand22(0, off40);
     var plotsEn40 = function () { return R40.players[0].hand.filter(function (ix) { return C.cards[ix].type === 'plot'; }).length; };
@@ -11625,6 +12040,7 @@ function err26(fn) { return throwMsgL14(fn); }
      beginTurn del rival gravaba tambien. */
   (function () {
     fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var R40 = E._raw(); R40.currentPid = 0;
     var tax40 = idx40('taxreform'); hand22(0, tax40);
     E.playPlot(0, tax40, null, null);
@@ -11642,6 +12058,8 @@ function err26(fn) { return throwMsgL14(fn); }
      esa area hasta pasado el proximo turno del jugador (reliefLock). */
   (function () {
     fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
+    plant(1, 'keepS5', anyGroupIdx(), 0); /* titere para no ser eliminado al avanzar turnos */
     var R40 = E._raw();
     var place = firstBy40(function (c40) { return c40.type === 'group' && c40.subtype === 'place'; });
     if (!place) { ok40(true, 'L40.S5 SKIP sin Place'); return; }
@@ -11667,6 +12085,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* S5b — Corruption sin Relief previo este turno lanza. */
   (function () {
     fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var R40 = E._raw(); R40.currentPid = 0;
     var cor40 = idx40('corruption'); hand22(0, cor40);
     var m40 = tMsg40(function () { E.playPlot(0, cor40, null, null); });
@@ -11677,6 +12096,7 @@ function err26(fn) { return throwMsgL14(fn); }
      el bonus de cartas duplicadas (Faction Fight). */
   (function () {
     fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var R40 = E._raw();
     var g40 = firstBy40(function (c40) { return c40.type === 'group' && !((c40.alignments || []).indexOf('peaceful') >= 0 || (c40.attributes || []).indexOf('peaceful') >= 0); });
     if (!g40) { ok40(true, 'L40.S6 SKIP sin grupo no Peaceful'); return; }
@@ -11741,6 +12161,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* --- #5a: OPONERSE siendo MASTER del objetivo sin alineacion comun --- */
   (function () {
     fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var T = idxOfId('texas');
     var M = gIdxNoShared(T);
     if (readyToAttack(0) == null || M < 0) { ok(true, 'P2-R5a SKIP'); return; }
@@ -11757,6 +12178,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* --- #5b: Global Power cuando las alineaciones no encajan --- */
   (function () {
     fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var T = idxOfId('texas');
     var G = gIdxNoShared(T);
     if (readyToAttack(0) == null || G < 0) { ok(true, 'P2-R5b SKIP'); return; }
@@ -11776,6 +12198,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* --- #5c: OPONERSE a DESTRUIR con alineacion IDENTICA (no opuesta) --- */
   (function () {
     fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var T = idxOfId('texas');
     var X = gIdxSharedNoOpposite(T);
     if (readyToAttack(0) == null || X < 0) { ok(true, 'P2-R5c SKIP'); return; }
@@ -11792,6 +12215,7 @@ function err26(fn) { return throwMsgL14(fn); }
   (function () {
     function selfDefWith(nTokens) {
       fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
       if (readyToAttack(0) == null) return -1;
       var t = plant(1, 'r6T', idxOfId('texas'), nTokens);
       plant(0, 'r6A', anyGroupIdx(), 1);
@@ -11809,6 +12233,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* --- #7: un grupo no puede gastar 2 fichas en el MISMO ataque --- */
   (function () {
     fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     if (readyToAttack(0) == null) { ok(true, 'P2-R7 SKIP'); return; }
     var t7 = plant(1, 'r7T', idxOfId('texas'), 1);
     /* G es TITERE de T: elegible para oponerse (master/titere) con 2 fichas. */
@@ -11824,6 +12249,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* --- #9: Plot duplicado en el mismo ataque --- */
   (function () {
     fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
+  allowTargetingRivals(); /* guardia de primer turno */
     var boost = -1;
     for (var i = 0; i < C.cards.length; i++) {
       var e = C.cards[i].effect;
@@ -11846,6 +12272,7 @@ function err26(fn) { return throwMsgL14(fn); }
   var U = 'bavarianilluminati1', V = 'servantsofcthulhu1';
   function plantAtk(pid, uid, id, tgtPid, tgtUid, tgtId, type) {
     fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
     if (readyToAttack(pid) == null) return null;
     plant(pid, uid, idxOfId(id), 1);
     plant(tgtPid, tgtUid, idxOfId(tgtId), 1);
@@ -11858,6 +12285,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* Federal Reserve: bono del DUEÑO (owner) contra un Bank, lo ejerza otro grupo.
      I.R.S. es Bank pero ni Corporate ni Nation -> solo la clausula del Bank. */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'fr41', idxOfId('federalreserve'), 1);
     plant(0, 'a41b', anyGroupIdx(), 1);
@@ -11869,6 +12297,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* Interpretacion declarada de pick:'sum': Wall Street es Bank Y Corporate, asi
      que recibe los dos bonus del texto ("a +6 ... and a +2 ...") -> 8. */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'fr41b', idxOfId('federalreserve'), 1);
     plant(0, 'a41b2', anyGroupIdx(), 1);
@@ -11888,6 +12317,7 @@ function err26(fn) { return throwMsgL14(fn); }
   ok(d5 && d5.cthulhu === 0, 'L41 un grupo sin atk_bonus no aporta bono -> cthulhu=' + (d5 && d5.cthulhu));
   /* L41b: United Nations (+6 control Nation, owner), lo ejerza otro grupo. */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'un41', idxOfId('unitednations'), 1);
     plant(0, 'a41f', anyGroupIdx(), 1);
@@ -11898,6 +12328,7 @@ function err26(fn) { return throwMsgL14(fn); }
   } else { ok(true, 'L41b (United Nations) SKIP'); }
   /* L41b: Semiconscious Liberation Army (+3 owner a CUALQUIER destroy). */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'sla41', idxOfId('semiconsciousliberationarmy'), 1);
     plant(0, 'a41g', anyGroupIdx(), 1);
@@ -11913,6 +12344,7 @@ function err26(fn) { return throwMsgL14(fn); }
   /* ===== L42 — bonos de DEFENSA (def_bonus / combo_bonus) ===== */
   /* Trekkies: un Media ataca a controlar a Trekkies -> defensa +4 (scope self). */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'md42', idxOfId('tabloids'), 1);
     plant(1, 'tk42', idxOfId('trekkies'), 1);
@@ -11926,6 +12358,7 @@ function err26(fn) { return throwMsgL14(fn); }
      presta +2 de ataque (owner, control Liberal) a cualquiera de sus grupos.
      Dos fixtures: una para cada mitad. */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     plant(0, 'ba42', idxOfId('blackactivists'), 1);
     plant(0, 'ag42', idxOfId('algore'), 1);
@@ -11935,6 +12368,7 @@ function err26(fn) { return throwMsgL14(fn); }
     ok(d10.defenseBonus === 4, 'L42 Black Activists def +4 (atacante Liberal) -> defenseBonus=' + d10.defenseBonus);
   } else { ok(true, 'L42 (Black Activists def) SKIP'); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'ba42b', idxOfId('blackactivists'), 1);
     plant(0, 'am42', anyGroupIdx(), 1);
@@ -11945,6 +12379,7 @@ function err26(fn) { return throwMsgL14(fn); }
   } else { ok(true, 'L42 (Black Activists atk) SKIP'); }
   /* Antiwar Activists: +4 Resistencia a TODA la estructura del dueño. */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(1, 'aw42', idxOfId('antiwaractivists'), 1);
     plant(1, 'it42', idxOfId('italy'), 1);
@@ -11955,6 +12390,7 @@ function err26(fn) { return throwMsgL14(fn); }
   } else { ok(true, 'L42 (Antiwar) SKIP'); }
   /* Secular Humanists: +3 solo a sus OTROS grupos; excludeSelf. */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(1, 'sh42', idxOfId('secularhumanists'), 1);
     plant(1, 'it42b', idxOfId('italy'), 1);
@@ -11968,6 +12404,7 @@ function err26(fn) { return throwMsgL14(fn); }
 /* Big Media se opone a un ataque contra otro Media aunque no compartan
    alineacion (Big Media es Corporate; Tabloids es Weird). */
 fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
 if (readyToAttack(0) != null) {
   plant(1, 'bm43', idxOfId('bigmedia'), 1);
   plant(1, 'tb43', idxOfId('tabloids'), 1);
@@ -11982,6 +12419,7 @@ if (readyToAttack(0) != null) {
 
 /* ===== L45 — inmunidad, poder concedido y por conteo, aid ===== */
 fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
 if (readyToAttack(1) != null) {
   plant(0, 'gf45', idxOfId('goldfishfanciers'), 1);
   plant(0, 'gz45', idxOfId('algore'), 1);
@@ -11994,6 +12432,7 @@ if (readyToAttack(1) != null) {
 var d45a = plantAtk(0, 'ama45', 'ama', 1, 't45a', 'siliconvalley', 'destroy');
 ok(d45a && d45a.cthulhu === 5, 'L45 A.M.A. +5 (self) al destruir Science -> cthulhu=' + (d45a && d45a.cthulhu));
 fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
 if (readyToAttack(1) != null) {
   plant(0, 'ama45b', idxOfId('ama'), 1);
   plant(0, 'sv45', idxOfId('siliconvalley'), 1);
@@ -12006,6 +12445,7 @@ if (readyToAttack(1) != null) {
   ok(e45b === '' && o45 && o45.power === 8,
     'L45 A.M.A. free_interfere + aid: se opone con P8 (3+5) a un ataque contra Science -> ' + (e45b || ('pw=' + (o45 && o45.power))));
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'sm49', idxOfId('smof'), 1);
     plant(0, 'at49', idxOfId('texas'), 1);
@@ -12015,6 +12455,7 @@ if (readyToAttack(1) != null) {
     ok(d49a.cthulhu === 2, 'L49 S.M.O.F. +2 (owner) control Weird -> cthulhu=' + d49a.cthulhu);
   } else { ok(true, "L49 (SMOF) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'sm49b', idxOfId('smof'), 1);
     plant(1, 'tk49', idxOfId('trekkies'), 1);
@@ -12023,6 +12464,7 @@ if (readyToAttack(1) != null) {
     ok(d49b.cthulhu === 6, 'L49 S.M.O.F. directo Trekkies: +2 owner +4 directo -> cthulhu=' + d49b.cthulhu);
   } else { ok(true, "L49 (SMOF directo) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     plant(0, 'ob49', idxOfId('offshorebanks'), 1);
     plant(1, 'gf49', idxOfId('batf'), 1);
@@ -12034,6 +12476,7 @@ if (readyToAttack(1) != null) {
     ok(m49b === '', 'L49 Offshore Banks NO es inmune a controlar -> ' + (m49b || 'ok'));
   } else { ok(true, "L49 (Offshore) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'pp49', idxOfId('phonephreaks'), 1);
     plant(0, 'at49b', idxOfId('texas'), 1);
@@ -12043,6 +12486,7 @@ if (readyToAttack(1) != null) {
     ok(d49c.cthulhu === 6, 'L49 Phone Phreaks +6 (owner) contra Computer -> cthulhu=' + d49c.cthulhu);
   /* ===== L50 - inmunidades condicionales, KKK, Intellectuals, R.S.M. ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'ev50', idxOfId('emptyvee'), 1);
     plant(0, 'gr50', idxOfId('gordoremora'), 1);
@@ -12052,6 +12496,7 @@ if (readyToAttack(1) != null) {
     ok(d50a.boosts === 1, 'L50 Empty Vee: +1 Power a su Personality atacante -> boosts=' + d50a.boosts);
   } else { ok(true, "L50 (EV grant) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     plant(0, 'ev50b', idxOfId('emptyvee'), 1);
     plant(0, 'tb50', idxOfId('tabloids'), 1);
@@ -12061,6 +12506,7 @@ if (readyToAttack(1) != null) {
     ok(/inmune/i.test(m50), 'L50 Empty Vee protege a sus Media de los Straight -> ' + (m50 || 'no lanzo'));
   } else { ok(true, "L50 (EV immune) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'kk50', idxOfId('kkk'), 1);
     plant(0, 'nj50', idxOfId('ninjas'), 1);
@@ -12070,6 +12516,7 @@ if (readyToAttack(1) != null) {
     ok(d50b.base === 2, 'L50 KKK: el atacante Violent dobla (base 1 -> ' + d50b.base + ')');
   } else { ok(true, "L50 (KKK) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     var tx50 = plant(0, 'tx50', idxOfId('texas'), 1);
     tx50.children.push({ uid: 'in50', cardId: idxOfId('intellectuals'), children: [], tokens: 1 });
@@ -12079,6 +12526,7 @@ if (readyToAttack(1) != null) {
     ok(/capturado/i.test(m50b), 'L50 Intellectuals: el master no puede ser capturado -> ' + (m50b || 'no lanzo'));
   } else { ok(true, "L50 (Intel no-captura) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     var tx50c = plant(0, 'tx50c', idxOfId('texas'), 1);
     tx50c.children.push({ uid: 'in50c', cardId: idxOfId('intellectuals'), children: [], tokens: 1 });
@@ -12088,6 +12536,7 @@ if (readyToAttack(1) != null) {
     ok(d50c.boosts === 1, 'L50 Intellectuals: el master gana +1 Power -> boosts=' + d50c.boosts);
   } else { ok(true, "L50 (Intel grant) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'rs50', idxOfId('robotseamonsters'), 1);
     plant(0, 'tx50b', idxOfId('texas'), 1);
@@ -12098,6 +12547,7 @@ if (readyToAttack(1) != null) {
     ok(d50d.cthulhu === 4, 'L50 R.S.M. +4 (owner) al destruir un Government -> cthulhu=' + d50d.cthulhu);
   } else { ok(true, "L50 (RSM owner) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'rs50b', idxOfId('robotseamonsters'), 1);
     plant(1, 'jp50b', idxOfId('japan'), 1);
@@ -12106,6 +12556,7 @@ if (readyToAttack(1) != null) {
     ok(d50e.cthulhu === 10, 'L50 R.S.M. +10 directo contra Japan -> cthulhu=' + d50e.cthulhu);
   /* ===== L51 - masivas con piezas existentes ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'ca51', idxOfId('california'), 1);
     plant(0, 'tb51', idxOfId('tabloids'), 1);
@@ -12115,6 +12566,7 @@ if (readyToAttack(1) != null) {
     ok(d51a.boosts === 1, 'L51 California +1 Power a sus Media -> boosts=' + d51a.boosts);
   } else { ok(true, "L51 (CA) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'cg51', idxOfId('cyclegangs'), 1);
     plant(0, 'tx51', idxOfId('texas'), 1);
@@ -12124,6 +12576,7 @@ if (readyToAttack(1) != null) {
     ok(d51b.cthulhu === 2, 'L51 Cycle Gangs +2 (owner) destroy -> cthulhu=' + d51b.cthulhu);
   } else { ok(true, "L51 (CG) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'tp51', idxOfId('telephonepsychics'), 1);
     plant(1, 'tb51b', idxOfId('tabloids'), 1);
@@ -12132,6 +12585,7 @@ if (readyToAttack(1) != null) {
     ok(d51c.cthulhu === 6, 'L51 Telephone Psychics +6 control Tabloids -> cthulhu=' + d51c.cthulhu);
   } else { ok(true, "L51 (TP) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'hc51', idxOfId('hillaryclinton'), 1);
     plant(1, 'bc51', idxOfId('billclinton'), 1);
@@ -12140,6 +12594,7 @@ if (readyToAttack(1) != null) {
     ok(d51d.cthulhu === 8, 'L51 Hillary: +2 owner +6 directo control Bill Clinton -> cthulhu=' + d51d.cthulhu);
   } else { ok(true, "L51 (HC) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'dp51', idxOfId('deprogrammers'), 1);
     plant(0, 'tx51c', idxOfId('texas'), 1);
@@ -12149,6 +12604,7 @@ if (readyToAttack(1) != null) {
     ok(d51e.cthulhu === 8, 'L51 Deprogrammers +8 Weird+Fanatic (pick best) -> cthulhu=' + d51e.cthulhu);
   } else { ok(true, "L51 (DP) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     E._raw().players[0].structure.children.push({ uid: 'lpM51', cardId: idxOfId('texas'), children: [{ uid: 'lp51', cardId: idxOfId('localpolicedepartments'), children: [], tokens: 1 }], tokens: 1 });
     plant(1, 'ir51', idxOfId('irs'), 1);
@@ -12157,6 +12613,7 @@ if (readyToAttack(1) != null) {
     ok(d51f.cthulhu === 4 && d51f.boosts === 1, 'L51 LPD +4 (owner) destroy Criminal y +1 Power a su master -> ' + d51f.cthulhu + '/' + d51f.boosts);
   /* ===== L52 - Count Dracula y Pollsters ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(1, 'cd52', idxOfId('countdracula'), 1);
     plant(0, 'at52', idxOfId('texas'), 1);
@@ -12165,6 +12622,7 @@ if (readyToAttack(1) != null) {
     ok(d52a.defenseBonus === 10, 'L52 Count Dracula: +10 Resistencia al controlarlo -> defenseBonus=' + d52a.defenseBonus);
   } else { ok(true, "L52 (Dracula resist) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(1, 'cd52b', idxOfId('countdracula'), 1);
     plant(0, 'tx52', idxOfId('texas'), 1);
@@ -12177,6 +12635,7 @@ if (readyToAttack(1) != null) {
     ok(m52b === '' || /inmune/i.test(m52b), 'L52 Count Dracula el atacante Magic NO es inmune -> ' + (m52b || 'ok'));
   } else { ok(true, "L52 (Dracula immune) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'po52', idxOfId('pollsters'), 1);
     plant(0, 'at52b', idxOfId('dentists'), 1);
@@ -12186,6 +12645,7 @@ if (readyToAttack(1) != null) {
     ok(d52c.leaderMod === 0, 'L52 Pollsters anula la penalizacion de alineacion -> leaderMod=' + d52c.leaderMod);
   /* ===== L56 - AADA y Fiendish Fluoridators ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'aada56', idxOfId('americanautoduelassociation'), 1);
     plant(1, 'kk56', idxOfId('kkk'), 1);
@@ -12194,6 +12654,7 @@ if (readyToAttack(1) != null) {
     ok(d56a.cthulhu === 4, 'L56 AADA +4 (self) al destruir un Violent -> cthulhu=' + d56a.cthulhu);
   } else { ok(true, "L56 (AADA atk) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'tx56', idxOfId('texas'), 1);
     plant(0, 'aada56b', idxOfId('americanautoduelassociation'), 1);
@@ -12206,6 +12667,7 @@ if (readyToAttack(1) != null) {
     ok(d56b.aids === d56b0.aids + 5, 'L56 AADA ayuda con +4 (Poder 1 + 4 = 5) -> aids=' + d56b.aids + ' (antes ' + d56b0.aids + ')');
   } else { ok(true, "L56 (AADA aid) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'ff56', idxOfId('fiendishfluoridators'), 1);
     plant(0, 'tx56b', idxOfId('texas'), 1);
@@ -12215,6 +12677,7 @@ if (readyToAttack(1) != null) {
     ok(d56c.cthulhu === 5, 'L56 Fiendish Fluoridators +5 (owner) al destruir Straight/Conservative -> cthulhu=' + d56c.cthulhu);
   } else { ok(true, "L56 (FF atk) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'ff56b', idxOfId('fiendishfluoridators'), 1);
     var ffA = plant(0, 'tx56c', idxOfId('texas'), 1);
@@ -12234,6 +12697,7 @@ if (readyToAttack(1) != null) {
     ok(E._raw().players[0].hand.length === hb56 + 1, 'L56 Fiendish Fluoridators roba una Plot al destruir un Conservative');
   /* ===== L57 - Thatcher, Girlie Magazines, Federal Reserve ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'mt57', idxOfId('margaretthatcher'), 1);
     plant(0, 'tx57', idxOfId('texas'), 1);
@@ -12243,6 +12707,7 @@ if (readyToAttack(1) != null) {
     ok(d57a.cthulhu === 10, 'L57 Margaret Thatcher +10 (owner) al controlar England -> cthulhu=' + d57a.cthulhu);
   } else { ok(true, "L57 (Thatcher) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'gm57', idxOfId('girliemagazines'), 1);
     plant(1, 'dt57', idxOfId('dentists'), 1);
@@ -12251,6 +12716,7 @@ if (readyToAttack(1) != null) {
     ok(d57b.cthulhu === 5, 'L57 Girlie Magazines +5 (self) control Straight -> cthulhu=' + d57b.cthulhu);
   } else { ok(true, "L57 (GM) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'fr57', idxOfId('federalreserve'), 1);
     plant(0, 'tx57b', idxOfId('texas'), 1);
@@ -12260,6 +12726,7 @@ if (readyToAttack(1) != null) {
     ok(d57c.cthulhu === 6, 'L57 Federal Reserve +6 (owner) contra Bank -> cthulhu=' + d57c.cthulhu);
   } else { ok(true, "L57 (FR bank) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'fr57b', idxOfId('federalreserve'), 1);
     plant(0, 'tx57c', idxOfId('texas'), 1);
@@ -12269,6 +12736,7 @@ if (readyToAttack(1) != null) {
     ok(d57d.cthulhu === 2, 'L57 Federal Reserve +2 (owner) contra Nation -> cthulhu=' + d57d.cthulhu);
   /* ===== L58 - ICS e ICC (puppet de X + flip) ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'ics58', idxOfId('internationalcocainesmugglers'), 1);
     plant(0, 'tx58', idxOfId('texas'), 1);
@@ -12278,6 +12746,7 @@ if (readyToAttack(1) != null) {
     ok(d58a.cthulhu === 4, 'L58 ICS +4 (owner) control directo Urban Gangs -> cthulhu=' + d58a.cthulhu);
   } else { ok(true, "L58 (ICS directo) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'ics58b', idxOfId('internationalcocainesmugglers'), 1);
     plant(0, 'tx58b', idxOfId('texas'), 1);
@@ -12288,6 +12757,7 @@ if (readyToAttack(1) != null) {
     ok(d58b.cthulhu === 4, 'L58 ICS +4 (owner) control del TITERE de Urban Gangs -> cthulhu=' + d58b.cthulhu);
   } else { ok(true, "L58 (ICS titere) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'icc58', idxOfId('internationalcommunistconspiracy'), 1);
     plant(0, 'tx58c', idxOfId('texas'), 1);
@@ -12297,6 +12767,7 @@ if (readyToAttack(1) != null) {
     ok(d58c.cthulhu === 3, 'L58 ICC +3 (owner) control de un Communist -> cthulhu=' + d58c.cthulhu);
   } else { ok(true, "L58 (ICC comunista) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'icc58b', idxOfId('internationalcommunistconspiracy'), 1);
     plant(0, 'tx58d', idxOfId('texas'), 1);
@@ -12307,6 +12778,7 @@ if (readyToAttack(1) != null) {
     ok(d58d.cthulhu === 3, 'L58 ICC +3 (owner) control del TITERE de un Communist -> cthulhu=' + d58d.cthulhu);
   } else { ok(true, "L58 (ICC titere) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'icc58c', idxOfId('internationalcommunistconspiracy'), 1);
     plant(1, 'ff58b', idxOfId('fiendishfluoridators'), 1);
@@ -12315,6 +12787,7 @@ if (readyToAttack(1) != null) {
     ok(d58e.leaderMod === 4, 'L58 ICC: +4 neto por control directo de Fanatic Communist (convencion del motor) -> leaderMod=' + d58e.leaderMod);
   /* ===== L59 - Democrats, Tobacco (contra-ataque), Trekkies ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'dm59', idxOfId('democrats'), 1);
     plant(1, 'fb59', idxOfId('fbi'), 1);
@@ -12323,6 +12796,7 @@ if (readyToAttack(1) != null) {
     ok(d59a.cthulhu === 4, 'L59 Democrats +4 (self) control Gov no-Nation -> cthulhu=' + d59a.cthulhu);
   } else { ok(true, "L59 (Dem gov) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'dm59b', idxOfId('democrats'), 1);
     plant(1, 'cn59', idxOfId('canada'), 1);
@@ -12331,6 +12805,7 @@ if (readyToAttack(1) != null) {
     ok(d59b.cthulhu === 0, 'L59 Democrats NO bonifica a una Nation -> cthulhu=' + d59b.cthulhu);
   } else { ok(true, "L59 (Dem nation) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'tb59', idxOfId('tobaccocompanies'), 1);
     plant(1, 'fb59b', idxOfId('fbi'), 1);
@@ -12339,6 +12814,7 @@ if (readyToAttack(1) != null) {
     ok(d59c.cthulhu === 8, 'L59 Tobacco +8 (self) control Gov -> cthulhu=' + d59c.cthulhu);
   } else { ok(true, "L59 (Tobacco atk) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     plant(0, 'tb59b', idxOfId('tobaccocompanies'), 1);
     plant(1, 'cn59b', idxOfId('canada'), 1);
@@ -12347,6 +12823,7 @@ if (readyToAttack(1) != null) {
     ok((d59d.notes || []).some(function (n59) { return /Contra-ataque/.test(n59); }), 'L59 Tobacco: un Green +4 a destruirla (contra-ataque) -> ' + (d59d.notes || []).join(' | '));
   } else { ok(true, "L59 (Tobacco contra) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'tk59', idxOfId('trekkies'), 1);
     plant(1, 'tb59c', idxOfId('tabloids'), 1);
@@ -12355,6 +12832,7 @@ if (readyToAttack(1) != null) {
     ok(d59e.cthulhu === 4, 'L59 Trekkies +4 (self) control de un Media -> cthulhu=' + d59e.cthulhu);
   } else { ok(true, "L59 (Trekkies atk) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     plant(0, 'tk59b', idxOfId('trekkies'), 1);
     plant(1, 'tb59d', idxOfId('tabloids'), 1);
@@ -12363,6 +12841,7 @@ if (readyToAttack(1) != null) {
     ok((d59f.notes || []).some(function (n59) { return /Contra-ataque/.test(n59); }), 'L59 Trekkies: un Media +4 a controlarla (contra-ataque) -> ' + (d59f.notes || []).join(' | '));
   /* ===== L60 - Fast Food Chains y NASA (acciones de grupo nuevas) ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'ff60', idxOfId('fastfoodchains'), 1);
     plant(0, 'tx60', idxOfId('texas'), 1);
@@ -12372,6 +12851,7 @@ if (readyToAttack(1) != null) {
     ok(d60a.cthulhu === 6, 'L60 Fast Food Chains +6 (owner) al destruir un Green -> cthulhu=' + d60a.cthulhu);
   } else { ok(true, "L60 (FF atk) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (true) {
     plant(0, 'ff60b', idxOfId('fastfoodchains'), 1);
     var pl60 = E._raw().players[0];
@@ -12382,6 +12862,7 @@ if (readyToAttack(1) != null) {
     ok(o60 && o60.hidden === 2 && pl60.exposedPlots.length === 0 && pl60.hand.length === hb60 + 2, 'L60 Fast Food Chains esconde 2 Plots expuestas (gratis) -> hidden=' + (o60 && o60.hidden));
   } else { ok(true, "L60 (FF hide) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'na60', idxOfId('nasa'), 1);
     plant(0, 'tx60b', idxOfId('texas'), 1);
@@ -12391,6 +12872,7 @@ if (readyToAttack(1) != null) {
     ok(d60b.cthulhu === 4, 'L60 NASA +4 (owner) al controlar un Space -> cthulhu=' + d60b.cthulhu);
   } else { ok(true, "L60 (NASA atk) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (true) {
     var naN = plant(0, 'na60b', idxOfId('nasa'), 1);
     plant(0, 'bf60', idxOfId('batf'), 0);
@@ -12402,6 +12884,7 @@ if (readyToAttack(1) != null) {
   /* ===== L61 - OPEC (roll en beginTurn) e Italy (defensa gratis) ===== */
   function f61(root, uid) { if (!root) return null; if (root.uid === uid) return root; for (var q = 0; q < (root.children || []).length; q++) { var r = f61(root.children[q], uid); if (r) return r; } return null; }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   plant(0, 'op61', idxOfId('opec'), 1);
   var r61 = Math.random; Math.random = function () { return 0.5; };
   for (var w61 = 0; w61 < 8; w61++) {
@@ -12414,6 +12897,7 @@ if (readyToAttack(1) != null) {
   var nOP = f61(E._raw().players[0].structure, 'op61');
   ok(nOP && nOP.powerOverride === 6, 'L61 OPEC fija su Poder con 2d6-2 (mock 4+4=8 -> 6) -> ' + (nOP && nOP.powerOverride));
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   plant(0, 'op61b', idxOfId('opec'), 1);
   plant(0, 'tx61', idxOfId('texas'), 1);
   var r61b = Math.random; Math.random = function () { return 0.5; };
@@ -12428,6 +12912,7 @@ if (readyToAttack(1) != null) {
   (function w61(root) { if (nOPb || !root) return; if (root.cardId === idxOfId('opec')) { nOPb = root; return; } (root.children || []).forEach(w61); })(E._raw().players[0].structure);
   ok(nOPb && nOPb.powerOverride === 7, 'L61 OPEC +1 por controlar Texas -> ' + (nOPb && nOPb.powerOverride));
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     plant(0, 'it61', idxOfId('italy'), 0);
     plant(0, 'wk61', idxOfId('california'), 1);
@@ -12440,6 +12925,7 @@ if (readyToAttack(1) != null) {
     ok(e61c === '' && d61.opposes === 3 && nIT.tokens === 0, 'L61 Italy defiende un Weird propio Gratis (sin ficha) -> opposes=' + d61.opposes + ' tokens=' + nIT.tokens);
   /* ===== L62 - Gun Lobby (resistencia absoluta y robo al ser atacado) ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(1, 'gl62', idxOfId('gunlobby'), 1);
     plant(0, 'al62', idxOfId('algore'), 1);
@@ -12448,6 +12934,7 @@ if (readyToAttack(1) != null) {
     ok(d62a.defenseBase === 10, 'L62 Gun Lobby resistencia 10 contra Liberal -> defenseBase=' + d62a.defenseBase);
   } else { ok(true, "L62 (GL liberal) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(1, 'gl62b', idxOfId('gunlobby'), 1);
     plant(0, 'tx62', idxOfId('texas'), 1);
@@ -12456,6 +12943,7 @@ if (readyToAttack(1) != null) {
     ok(d62b.defenseBase === 3, 'L62 Gun Lobby resistencia normal (3) contra Violent -> defenseBase=' + d62b.defenseBase);
   } else { ok(true, "L62 (GL violent) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     plant(0, 'gl62c', idxOfId('gunlobby'), 1);
     plant(0, 'kk62', idxOfId('kkk'), 1);
@@ -12469,6 +12957,7 @@ if (readyToAttack(1) != null) {
     ok(E._raw().players[0].hand.length === hb62 + 1, 'L62 Gun Lobby roba una Plot aunque el ataque falle');
   /* ===== L63 - Gay Activists (invertir una alineacion) ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'ga63', idxOfId('gayactivists'), 1);
     plant(0, 'al63', idxOfId('algore'), 1);
@@ -12478,6 +12967,7 @@ if (readyToAttack(1) != null) {
     ok(d63a.leaderMod === -4, 'L63 fixture: Liberal vs Conservative son opuestas -> leaderMod=' + d63a.leaderMod);
   } else { ok(true, "L63 (GA base) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'ga63b', idxOfId('gayactivists'), 1);
     plant(0, 'al63b', idxOfId('algore'), 1);
@@ -12488,6 +12978,7 @@ if (readyToAttack(1) != null) {
     ok(o63 && o63.to === 'liberal' && d63b.leaderMod === 4, 'L63 Gay Activists invierte Conservative a Liberal -> shared leaderMod=' + d63b.leaderMod);
   /* ===== L64 - Reformed Church of Satan y Fidel Castro ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     plant(0, 'rc64', idxOfId('reformedchurchofsatan'), 1);
     plant(0, 'alg64', idxOfId('algore'), 1);
@@ -12497,6 +12988,7 @@ if (readyToAttack(1) != null) {
     ok(/no pueden atacar/i.test(m64), 'L64 Reformed Church: un Straight no puede atacar el resto de la estructura -> ' + (m64 || 'no lanzo'));
   } else { ok(true, "L64 (RCS ban) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     plant(0, 'rc64b', idxOfId('reformedchurchofsatan'), 1);
     plant(1, 'dt64b', idxOfId('dentists'), 1);
@@ -12509,6 +13001,7 @@ if (readyToAttack(1) != null) {
     ok(m64c === '' && d64.defenseBonus === 8, 'L64 Reformed Church +8 de defensa contra Straight -> defenseBonus=' + d64.defenseBonus);
   } else { ok(true, "L64 (RCS church) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     plant(0, 'rc64c', idxOfId('reformedchurchofsatan'), 1);
     plant(0, 'alg64b', idxOfId('algore'), 1);
@@ -12518,6 +13011,7 @@ if (readyToAttack(1) != null) {
     ok(m64d === '', 'L64 Reformed Church: un Violent SI puede atacar el resto -> ' + (m64d || 'ok'));
   } else { ok(true, "L64 (RCS violent) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (true) {
     var pl64 = E._raw().players[0];
     pl64.hand = pl64.hand.concat(pl64.exposedPlots.splice(0, 0));
@@ -12529,6 +13023,7 @@ if (readyToAttack(1) != null) {
     ok(o64 && o64.hidden != null && fcN && fcN.hiddenPlot === o64.hidden && pl64.hand.length === hb64 - 1, 'L64 Fidel Castro liga una Plot oculta de su mano');
   /* ===== L65 - Punk Rockers (veto de ayudas Weird/Liberal) ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'pk65', idxOfId('punkrockers'), 1);
     plant(0, 'tx65', idxOfId('texas'), 1);
@@ -12541,6 +13036,7 @@ if (readyToAttack(1) != null) {
     ok(/Punk Rockers/i.test(m65), 'L65 Punk Rockers: un Weird no puede ayudar al objetivo -> ' + (m65 || 'no lanzo'));
   } else { ok(true, "L65 (PR ban) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'tx65b', idxOfId('texas'), 1);
     plant(1, 'tg65b', idxOfId('fbi'), 1);
@@ -12551,6 +13047,7 @@ if (readyToAttack(1) != null) {
     ok(m65b === '', 'L65 sin Punk Rockers el Weird SI puede ayudar -> ' + (m65b || 'ok'));
   /* ===== L66 - Imelda Marcos (1d6 contra Gov/Bank) ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'im66', idxOfId('imeldamarcos'), 1);
     plant(1, 'fb66', idxOfId('fbi'), 1);
@@ -12561,6 +13058,7 @@ if (readyToAttack(1) != null) {
     ok(d66.base === 5, 'L66 Imelda 1d6=4 contra Gov -> Poder 5 -> base=' + d66.base);
   } else { ok(true, "L66 (Imelda 5) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'im66b', idxOfId('imeldamarcos'), 1);
     plant(1, 'fb66b', idxOfId('fbi'), 1);
@@ -12575,6 +13073,7 @@ if (readyToAttack(1) != null) {
     ok(!alive66, 'L66 Imelda ya no esta en la estructura');
   /* ===== L67 - International Weather Organization ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     plant(0, 'iw67', idxOfId('internationalweatherorganization'), 1);
     var raw67 = E._raw();
@@ -12665,6 +13164,7 @@ if (readyToAttack(1) != null) {
 
   /* C - "-15 penalty" a cualquier intento de destruir la Red Cross. */
   fresh('adeptsofhermes1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     plant(0, 'rcC', idxOfId('redcross'), 1);
     plant(1, 'dtC', idxOfId('dentists'), 1);
@@ -12678,6 +13178,7 @@ if (readyToAttack(1) != null) {
   /* D - Guerra biologica del CDC: +15 a destruir un Place, y si el ataque
      FALLA lo destruye el dueno del Place (no el atacante). */
   fresh('adeptsofhermes1', 'servantsofcthulhu1');
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'cdD', idxOfId('centerfordiseasecontrol'), 1);
     plant(1, 'dpD', idxOfId('dinosaurpark'), 1);
@@ -12763,6 +13264,7 @@ if (readyToAttack(1) != null) {
 
 } else { ok(true, 'L45 (A.M.A. aid) SKIP'); }
 fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
 if (readyToAttack(0) != null) {
   plant(0, 'ls45', idxOfId('loansharks'), 1);
   plant(0, 'cr45a', idxOfId('imeldamarcos'), 1);
@@ -12773,6 +13275,7 @@ if (readyToAttack(0) != null) {
   ok(d45c.boosts === 2, 'L45 Loan Sharks +1 Power por cada otro Criminal (2) -> boosts=' + d45c.boosts);
 } else { ok(true, 'L45 (Loan Sharks) SKIP'); }
 fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
 if (readyToAttack(0) != null) {
   plant(0, 'ri45', idxOfId('recordingindustry'), 1);
   plant(0, 'gr45', idxOfId('gordoremora'), 1);
@@ -12782,6 +13285,7 @@ if (readyToAttack(0) != null) {
   ok(d45d.boosts === 2, 'L45 Recording Industry +2 Power al Media Personality atacante -> boosts=' + d45d.boosts);
   /* ===== L46 - acciones de grupo, limite de mano, privilege break ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'ct46', idxOfId('conspiracytheorists'), 1);
     var plots46 = [];
@@ -12790,6 +13294,7 @@ if (readyToAttack(0) != null) {
     clear24(); E.endTurn();
     ok(E._raw().players[0].hand.length === 6, "L46 Conspiracy Theorists: 6 Plots al fin de turno (limite +1) -> " + E._raw().players[0].hand.length);
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'po46', idxOfId('postoffice'), 1);
     var hb47 = E._raw().players[1].hand.length;
@@ -12799,6 +13304,7 @@ if (readyToAttack(0) != null) {
     ok(po46n && po46n.tokens === 1 && E._raw().players[1].hand.length === hb47 + 2, 'L47 Post Office mirar es free move (sin gastar ficha)');
   /* ===== L48 - pasivas de alineacion/poder de grupo ===== */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     var sffRoot = E._raw().players[0].structure;
     var mast = { uid: 'ma48', cardId: idxOfId('texas'), children: [], tokens: 1 };
@@ -12809,6 +13315,7 @@ if (readyToAttack(0) != null) {
     var d48a = E.previewStrength();
     ok(d48a.cthulhu === 8, 'L48 S.F.F. scope parent + owner: el master ataca Computer -> cthulhu=' + d48a.cthulhu + ' (6+2)');
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     var ws48 = plant(0, 'ws48', idxOfId('wallstreet'), 1);
     ws48.children.push({ uid: 'pu48', cardId: idxOfId('batf'), children: [], tokens: 1 });
@@ -12818,6 +13325,7 @@ if (readyToAttack(0) != null) {
     ok(d48b.defenseBonus === 10, 'L48 Wall Street: titere +10 Resistencia -> ' + d48b.defenseBonus);
   } else { ok(true, 'L48 (WS titere) SKIP'); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(1) != null) {
     var ws48b = plant(0, 'ws48b', idxOfId('wallstreet'), 1);
     plant(1, 'at48b', idxOfId('dentists'), 1);
@@ -12825,6 +13333,7 @@ if (readyToAttack(0) != null) {
     var d48c2 = E.previewStrength();
     ok(d48c2.defenseBonus === 0, 'L48 Wall Street: el grupo NO recibe su propio +10 -> ' + d48c2.defenseBonus);
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'pd48', idxOfId('princessdi'), 1);
     plant(0, 'al48', idxOfId('algore'), 1);
@@ -12833,6 +13342,7 @@ if (readyToAttack(0) != null) {
     var d48d = E.previewStrength();
     ok(d48d.boosts === 1, 'L48 Princess Di: +1 Power al otro grupo Liberal -> boosts=' + d48d.boosts);
     fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
     if (readyToAttack(1) != null) {
       plant(0, 'pd48b', idxOfId('princessdi'), 1);
       plant(1, 'it48', idxOfId('italy'), 1);
@@ -12850,6 +13360,7 @@ if (readyToAttack(0) != null) {
 
   } else { ok(true, "L46 (CT) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'sv46', idxOfId('siliconvalley'), 1);
     var hb46 = E._raw().players[0].hand.length;
@@ -12858,6 +13369,7 @@ if (readyToAttack(0) != null) {
     ok(E._raw().players[0].hand.length === hb46 + 1 && sv46n && sv46n.tokens === 0, "L46 Silicon Valley roba Plot extra y gasta su ficha");
   } else { ok(true, "L46 (SV) SKIP"); }
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'at46', anyGroupIdx(), 1);
     plant(1, 'tg46', idxOfId('texas'), 1);
@@ -12878,6 +13390,7 @@ if (readyToAttack(0) != null) {
     'L44 Mafia flip: leaderMod=' + (d13 && d13.leaderMod) + ' (net +4, no -4) y cthulhu=' + (d13 && d13.cthulhu));
   /* ICC: +3 (owner, control Communist) lo ejerza quien lo ejerza. */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'icc44', idxOfId('internationalcommunistconspiracy'), 1);
     plant(0, 'am44', anyGroupIdx(), 1);
@@ -12888,6 +13401,7 @@ if (readyToAttack(0) != null) {
   } else { ok(true, 'L44 (ICC) SKIP'); }
   /* Urban Gangs: +2 (owner) a cualquier destroy, lo ejerza otro grupo. */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(0, 'ug44', idxOfId('urbangangs'), 1);
     plant(0, 'am44b', anyGroupIdx(), 1);
@@ -12898,6 +13412,7 @@ if (readyToAttack(0) != null) {
   } else { ok(true, 'L44 (Urban Gangs) SKIP'); }
   /* Joggers: indestructible (noDestroy) — la destruccion se anula. */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     plant(1, 'jg44', idxOfId('joggers'), 1);
     E.instantAttack(0, 50, 'jg44');
@@ -12907,6 +13422,7 @@ if (readyToAttack(0) != null) {
   /* Media Sensation: destruible pero NO cuenta para Goals. Mock de dados: sin
      el, un 11-12 auto-falla (~5.5%) y el aserto seria flaky. */
   fresh(idxOfId(U), idxOfId(V));
+  allowTargetingRivals(); /* guardia de primer turno */
   if (readyToAttack(0) != null) {
     var msIdx = idxOfId('mediasensation');
     plant(1, 'ms44', msIdx, 1);

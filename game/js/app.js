@@ -15,9 +15,14 @@ function baseOf(id) { return String(id || '').replace(/\d+$/, ''); }
 
 function concreteIds(bases) {
   var avail = E.availableIlluminati();
+  var used = {};
   return bases.map(function (b) {
-    var hit = avail.filter(function (c) { return baseOf(c.id) === b; })[0];
-    if (!hit) throw new Error('Illuminati no disponible: ' + b);
+    var hits = avail.filter(function (c) { return baseOf(c.id) === b; });
+    if (!hits.length) throw new Error('Illuminati no disponible: ' + b);
+    /* Si dos jugadores eligen la misma sociedad, el segundo toma la otra copia
+       (version 2) para no compartir id de carta. */
+    var hit = hits.filter(function (h) { return !used[h.id]; })[0] || hits[0];
+    used[hit.id] = true;
     return hit.id;
   });
 }
