@@ -229,6 +229,26 @@ function strongestPersonality(st, pid) {
   }
   return best;
 }
+/* Declara victoria con una Goal card SOLO si su objetivo ya se cumple (la sonda
+   E.goalCardObjective evita revelar una que no toca y dejarla expuesta). */
+function tryGoalVictory(E, pid) {
+  try {
+    var st = E.getState();
+    if (!st || st.phase !== 'main' || !E.goalCardObjective) return false;
+    var pl = st.players[pid];
+    for (var i = 0; i < (pl.hand || []).length; i++) {
+      var ix = pl.hand[i];
+      var c = card(ix);
+      if (!c || c.type !== 'plot' || !c.effect || c.effect.kind !== 'goal') continue;
+      var res = null;
+      try { res = E.goalCardObjective(ix, pid); } catch (e) {}
+      if (res && res.met) {
+        try { E.declareGoalVictory(pid, ix); settleWindows(E); return true; } catch (e2) {}
+      }
+    }
+  } catch (e3) {}
+  return false;
+}
 function ownNodeList(st, pid, pred) {
   var out = [];
   collectNodes(st, pid).forEach(function (nd) {
@@ -690,6 +710,8 @@ function takeTurn(E, pid) {
   try { playUsefulPlots(E, st, pid); } catch (eP) {}
   /* habilidades activas de grupo (group_action / combo_bonus.ga) */
   try { useGroupActions(E, pid); } catch (eG) {}
+  /* victoria inmediata con una Goal card cuyo objetivo ya se cumple */
+  try { if (tryGoalVictory(E, pid)) return; } catch (eGV) {}
   /* P1-027: jugar un Plot lo descarta (P1-025), y descartar abre la ventana de
      STOLING THE PLANS. Tambien puede haber quedado una de EMBEZZLEMENT. */
   settleWindows(E);

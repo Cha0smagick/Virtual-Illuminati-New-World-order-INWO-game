@@ -300,7 +300,8 @@
     [/^(.+?): (.+?) descarta la primera carta de su Groups deck \((.+)\)$/, function (m) { return m[1] + ': ' + m[2] + ' discards the top card of their Groups deck (' + m[3] + ')'; }],
     [/^(.+?): tirada (\d+) <= (\d+) Places \u2014 robas (\d+) Plots$/, function (m) { return m[1] + ': roll ' + m[2] + ' <= ' + m[3] + ' Places \u2014 you draw ' + m[4] + ' Plots'; }],
     [/^(.+?): (.+?) ahora es un grupo media$/, function (m) { return m[1] + ': ' + m[2] + ' is now a media group'; }],
-    [/^(.+?): tirada (\d+) > (\d+) Places \u2014 sin botin$/, function (m) { return m[1] + ': roll ' + m[2] + ' > ' + m[3] + ' Places \u2014 no loot'; }]
+    [/^(.+?): tirada (\d+) > (\d+) Places \u2014 sin botin$/, function (m) { return m[1] + ': roll ' + m[2] + ' > ' + m[3] + ' Places \u2014 no loot'; }],
+    [/^Plot linkeado a un grupo destruido: (.+) vuelve al mazo de Plot cards$/, function (m) { return 'Linked Plot on a destroyed group: ' + m[1] + ' returns to the Plot deck'; }]
   ];
   function tr(text) {
     if (!text) return text;

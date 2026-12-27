@@ -11599,6 +11599,9 @@ E.declareGoalVictory=function(pid,handIdx){
 };
 E.illumDrawGroup=E.extraGroupDraw;
 E.addAid=E.addSupport;
+/* Sonda para que la IA pueda consultar si un objetivo de Goal card se cumple
+   ANTES de revelarla (revelar una que no se cumple la deja expuesta). */
+E.goalCardObjective=function(handIdx,pid){return goalCardObjective(handIdx,pid);};
 
 window.Engine=E;
 })();
