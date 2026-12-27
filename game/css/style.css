@@ -1131,3 +1131,7 @@ button { border-radius: 8px; }
     width: auto !important; max-width: none !important; max-height: 56vh; z-index: 95;
   }
 }
+
+/* Fase 3: reto diario en setup */
+.dailyrow { margin: -4px 0 6px; justify-content: center; }
+.dailyrow #mDaily { font-size: 11.5px; letter-spacing: .06em; }

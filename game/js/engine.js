@@ -11,8 +11,15 @@ var E = {};
 var S = null;
 
 /* ---------------- utils ---------------- */
-function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
-function d6(){return 1+Math.floor(Math.random()*6);}
+/* Semilla determinista (reto diario). Sin semilla usa Math.random en vivo
+   (los tests lo stubean). */
+var _seedFn=null;
+function _rnd(){return _seedFn?_seedFn():Math.random();}
+function mulberry(n){var st=(n>>>0)||1;return function(){st=(st+0x6D2B79F5)|0;var t=Math.imul(st^(st>>>15),1|st);t=(t+Math.imul(t^(t>>>7),61|t))^t;return ((t^(t>>>14))>>>0)/4294967296;};}
+E.setSeed=function(n){_seedFn=typeof n==='function'?n:mulberry(n);};
+E.clearSeed=function(){_seedFn=null;};
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(_rnd()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function d6(){return 1+Math.floor(_rnd()*6);}
 function roll2d6(){
   var a=d6(), b=d6();
   /* Ultimo par de dados (para la animacion de dados de la UI). */
@@ -3907,7 +3914,7 @@ E.useGroupAction=function(pid,uid,opts){
     if(pool.length<cnt)throw new Error(c.name+': la mano de '+rv3.name+' no tiene '+cnt+' cartas de ese tipo');
     var picks=[];
     var pool2=pool.slice();
-    for(var iL=0;iL<cnt&&pool2.length;iL++)picks.push(pool2.splice(Math.floor(Math.random()*pool2.length),1)[0]);
+    for(var iL=0;iL<cnt&&pool2.length;iL++)picks.push(pool2.splice(Math.floor(_rnd()*pool2.length),1)[0]);
     var names=picks.map(function(ix5){return card(ix5).name;}).join(', ');
     if(opts.expose){
       picks.forEach(function(ix5){if(rv3.exposedPlots.indexOf(ix5)<0)rv3.exposedPlots.push(ix5);});
@@ -4716,7 +4723,7 @@ function computeStrength(resolveMode){
       if(det.base>=(Number(ir66.power)||5))return;
       var hit66=!ir66.vsList||ir66.vsList.some(function(v66){return vsMatchQ(v66,tNode,tCard);});
       if(!hit66)return;
-      var d66=1+Math.floor(Math.random()*6);
+      var d66=1+Math.floor(_rnd()*6);
       if(d66>=6){A.imeldaDoomed=true;det.base=(Number(ir66.power)||5);det.notes.push('Imelda Marcos: 6 — sera destruida');}
       else{det.base=(Number(ir66.power)||5);det.notes.push('Imelda Marcos: '+d66+' — Poder 5');}
     })();
@@ -4791,7 +4798,7 @@ function computeStrength(resolveMode){
       if(det.base>=(Number(ir66.power)||5))return;
       var hit66=!ir66.vsList||ir66.vsList.some(function(v66){return vsMatchQ(v66,tNode,tCard);});
       if(!hit66)return;
-      var d66=1+Math.floor(Math.random()*6);
+      var d66=1+Math.floor(_rnd()*6);
       if(d66>=6){A.imeldaDoomed=true;det.base=(Number(ir66.power)||5);det.notes.push('Imelda Marcos: 6 — sera destruida');}
       else{det.base=(Number(ir66.power)||5);det.notes.push('Imelda Marcos: '+d66+' — Poder 5');}
     })();
@@ -8974,7 +8981,7 @@ case 'bulk_power':{
       }
       var copyLY=poolLY.slice(),pickLY=[];
       for(var pLY=0;pLY<2;pLY++){
-        var jLY=Math.floor(Math.random()*copyLY.length);
+        var jLY=Math.floor(_rnd()*copyLY.length);
         pickLY.push(copyLY.splice(jLY,1)[0]);
       }
       pickLY.forEach(function(ixLY){

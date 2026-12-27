@@ -368,6 +368,10 @@ function uniqueIlluminati() {
   return out;
 }
 
+/* Reto diario: misma semilla (mazos + dados) para todo el mundo el mismo dia. */
+var DAILY_KEY = 'inwo_daily_seed';
+function todayKey() { var d = new Date(); function z(n) { return (n < 10 ? '0' : '') + n; } return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+function dailySeed() { var v = null; try { v = localStorage.getItem(DAILY_KEY) || null; } catch (e) {} return v === todayKey() ? v : null; }
 function showSetupScreen(cfg) {
   var illu = uniqueIlluminati();
   var picks = [null, null];
@@ -396,6 +400,7 @@ function showSetupScreen(cfg) {
       '<button id="mVs" class="' + (mode === 'vs-ai' ? 'on' : '') + '">🤖 Humano vs IA</button>' +
       '<button id="mHot" class="' + (mode === 'hot-seat' ? 'on' : '') + '">👥 Hot-seat (2 humanos)</button>' +
       '<button id="mAii" class="' + (mode === 'ai-vs-ai' ? 'on' : '') + '">🤖🤖 IA vs IA</button></div>' +
+      '<div class="seg dailyrow"><button id="mDaily" class="' + (dailySeed() ? 'on' : '') + '" title="Misma semilla de mazos y dados para todo el mundo hoy (reto diario)">Reto diario' + (dailySeed() ? ' (activo)' : '') + '</button></div>' +
       '<p id="setupError" class="setup-error" role="status" aria-live="polite"></p>' +
       '<div class="setup-cols">' +
       '<section class="setup-col"><h3><button id="kind0" class="kindbtn' + (kinds[0] === 'ai' ? ' ai' : '') + '" title="Click: switch HUMAN / AI">' + (kinds[0] === 'ai' ? '🤖 IA' : '👤 JUGADOR') + ' 1 <i>▼</i></button><em>' + (picks[0] ? ' ✓ ' + esc(nameOf(picks[0])) : '') + '</em></h3><div class="pickGrid" id="grid0"></div></section>' +
@@ -412,6 +417,10 @@ function showSetupScreen(cfg) {
     $('mVs').onclick = function () { kinds = ['human', 'ai']; picks[1] = null; draw(); };
     $('mHot').onclick = function () { kinds = ['human', 'human']; picks[1] = null; draw(); };
     $('mAii').onclick = function () { kinds = ['ai', 'ai']; picks[1] = null; draw(); };
+    $('mDaily').onclick = function () {
+      try { if (dailySeed()) localStorage.removeItem(DAILY_KEY); else localStorage.setItem(DAILY_KEY, todayKey()); } catch (e) {}
+      draw();
+    };
     $('kind0').onclick = function () { kinds[0] = (kinds[0] === 'ai' ? 'human' : 'ai'); draw(); };
     $('kind1').onclick = function () { kinds[1] = (kinds[1] === 'ai' ? 'human' : 'ai'); draw(); };
     $('startBtn').onclick = function () {
@@ -425,7 +434,7 @@ function showSetupScreen(cfg) {
       if (!picks[1]) { fail(mode === 'vs-ai' ? 'Elige el Illuminati de la IA.' : (mode === 'ai-vs-ai' ? 'Elige el Illuminati de cada IA.' : 'Jugador 2 debe elegir Illuminati.')); return; }
       if (error) { error.textContent = ''; error.className = 'setup-error'; }
       ov.remove();
-      cfg.onStart(mode, picks.slice());
+      cfg.onStart(mode, picks.slice(), dailySeed());
     };
     var lb = $('langSetup');
     if (lb) lb.onclick = function () {

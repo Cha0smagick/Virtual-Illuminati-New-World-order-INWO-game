@@ -804,11 +804,15 @@ function start(mode, bases) {
     } catch (e) {}
     window.UI.showSetupScreen({
       illuminati: [],
-      onStart: function (m, pickedBases) {
+      onStart: function (m, pickedBases, dailySeedStr) {
         var players;
         if (m === 'hot-seat') players = [{ name: 'Jugador 1', human: true }, { name: 'Jugador 2', human: true }];
         else if (m === 'ai-vs-ai') players = [{ name: 'IA-1', human: false }, { name: 'IA-2', human: false }];
         else players = [{ name: 'Jugador 1', human: true }, { name: 'IA', human: false }];
+        if (dailySeedStr) {
+          var hs = 5381; for (var hi = 0; hi < dailySeedStr.length; hi++) hs = ((hs * 33) ^ dailySeedStr.charCodeAt(hi)) >>> 0;
+          if (E.setSeed) E.setSeed(hs);
+        } else if (E.clearSeed) E.clearSeed();
         E.newGame(players);
         var ids = concreteIds(pickedBases);
         E.setIlluminati(0, ids[0]);
@@ -816,6 +820,7 @@ function start(mode, bases) {
         E.startGame();
         document.body.classList[m === 'ai-vs-ai' ? 'add' : 'remove']('spectate');
         document.body.classList.add('ingame');
+        if (dailySeedStr) log('Reto diario: semilla ' + dailySeedStr);
         log('Partida iniciada: modo ' + (m === 'vs-ai' ? 'Humano vs IA' : (m === 'ai-vs-ai' ? 'IA vs IA (espectador)' : 'Hot-seat')));
         refresh();
         /* tutorial primero; la partida arranca SOLO al pulsar «¡ENTENDIDO, A JUGAR!» */
