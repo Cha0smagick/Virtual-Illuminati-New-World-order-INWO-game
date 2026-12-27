@@ -1,5 +1,10 @@
 # Auditoría Atómica — INWO Web Edition
 
+> Actualización 2026-12-27: tras la auditoría integral y la Fase 0, el estado es
+> `npm test` 18/18 suites, 351 cartas clasificadas, 0 bloqueadas, canon Unlimited
+> (ver `docs/audit/AUDITORIA_2026-12-27.md`). Lo de abajo es el registro histórico
+> de la reauditoría del 2026-11-10.
+
 Fecha: 2026-11-10 (reauditoría)
 
 ## 0. Estado base

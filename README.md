@@ -13,7 +13,7 @@
 ## ✨ Features
 
 - 🎴 **All 421 cards** from the original scans (Groups, Illuminati ×9, Plots, Resources) rendered straight from their PNG art
-- 📖 **Card text corpus** recovered via OCR (399/421 entries currently available) shown in the card inspector, plus a built-in glossary with 30+ terms
+- 📖 **Card text corpus** recovered via OCR (419/421 entries currently available) shown in the card inspector, plus a built-in glossary with 30+ terms. Scans are Limited Edition; the **rules follow the official Unlimited/Factory Set errata (Card Changes, May 1995)** — see `docs/audit/CARD_EDITION_DELTAS.md`
 - ⚔️ **Core rules engine** (World Domination Handbook v1.2, One Big Deck variant): attacks to control/destroy, alignment math, master defense, positional bonuses, self-defense, aiding/opposing, neutral area, token economy, hand limits and basic/special goal scaffolding. Several card-effect families and edge rules remain explicitly incomplete; see `docs/audit/INWO_SURGICAL_AUDIT.md`.
 - 🤖 **Heuristic AI opponent** — takes over groups, plays a subset of supported cards, attacks, defends and reacts to some attacks. It is not yet a rules-complete strategic engine.
 - 👥 **Hot-seat** for 2 humans with privacy curtain
@@ -78,7 +78,7 @@ Then **Settings → Pages → Deploy from branch → `main` / root**. The game g
 
 ## 🧪 Verified by machines
 
-- `npm test` runs eight headless suites, including strict P0 invariants, lifecycle, response, UI and card-research manifest checks
+- `npm test` runs 18 headless suites, including strict P0 invariants, lifecycle, response, UI, card-data integrity and card-research manifest checks
 - `npm run research:cards` rebuilds the 356-card Internet research manifest with OCR, official metadata, FAQ/errata mentions, field-level status and provenance
 - `npm run build:cards` regenerates the canonical runtime dataset; `scripts/build_card_catalog.cjs` refreshes the human-readable catalog
 - `npm run audit:mechanics` validates observed 2d6 totals, execution errors and NaN state, and exits non-zero on failures

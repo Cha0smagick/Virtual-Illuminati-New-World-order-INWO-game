@@ -1,0 +1,52 @@
+# Deltas Limited Edition vs Unlimited / Factory Set
+
+Decision del dueno (2026-12-27): **canon = Unlimited / Factory Set** (World Domination
+Handbook v1.2). Los escaneos del repo son **Limited Edition (1994)**: su arte se conserva,
+pero las REGLAS que manda el motor son las de la errata oficial
+(`https://www.sjgames.com/inwo/errata/Card_Changes.html`, 6-may-1995).
+
+## Aplicado en Fase 0 (2026-12-27)
+
+| Cartas | Cambio Unlimited | Implementacion |
+|---|---|---|
+| 11 "Reload": Bank Merger, Dollars for Decency, Flower Power, Freaking the Mundanes, Gang War, New Federal Budget, Pledge Drive, Red Scare, Reload!, Tax Breaks | Cuesta 1 accion del Illuminati; solo UN grupo X **o** dos o mas cuyo Poder ACTUAL sume <=5; no puede beneficiar a un grupo que ya tenga ficha ni a uno al que se le impida recibirla | `gen_cards.js` TOKEN_FX: `unlimitedReload:true` + texto Unlimited; `engine.js` `case 'token_gift'`: coste, pool elegible, seleccion determinista (maximo numero con suma <=5; si no, el de mayor Poder), pago despues de validar. `Full Moon` (reloadAny): cualquier numero de Fanaticos, cuesta igualmente la accion |
+| Gnomes of Zurich | Pierde el +4 a controlar Corporate/Banks | `gen_cards.js` ILLN gnomes sin `bonus`; textos UI (`ui.js` ILLUDOC/tl/gloss) actualizados; test P1-009 #8 ahora afirma que NO hay +4 |
+
+## Verificado que ya sigue el texto Unlimited (sin cambio)
+
+- `Shangri-La`: +5 defensa contra ataques (incluye Instant). 
+- `Bavarian`, `Diskordian/Discordian`, `Cthulhu`, `Network`, `UFOs`, `Adepts`, `Bermuda`: efectos y metas coinciden con la carta.
+
+## Pendiente de revisar/implementar (Fase 1-4, NO tocado aun)
+
+Lista oficial de cambios de `Card_Changes.html` que afectan a cartas del set:
+
+- **+10 plots** (`Albino Alligators`, `Benefit Concert`, `The Big Score`, `Cold Fusion`,
+  `Harmonica Virgins`, `Infobahn`, `Jihad`, `Just Say No`, `Martial Law`, `Martyrs`,
+  `Pulitzer Prize`, `Save the Whales`, `Slush Fund`, `Stock Split`, `Terrorist Nuke`):
+  Unlimited anade "if used for defense ... is good for defense only, and does not count
+  toward Goals". El repo ya declara que "no cuenta para metas" no se implementa
+  (registro de actuaciones). Revisar.
+- `Upheaval!`: solo despues de que TODOS completen su primer turno.
+- `Voodoo Economics`, `Seize the Time!`: textos Unlimited reescritos (limites de uso).
+- `Orbit One`: inmune a Disaster salvo Nuclear Accident y Meteor (local: verificar).
+- `Eliza` y `Clipper Chip`: maximo 1 en juego por jugador.
+- `The Oregon Crud`: P=24 y destruye si el margen > 10 (local: revisar datos).
+- `Volcano`: P=18 y destruye si el margen > 2 (local: revisar datos).
+- `Weather Satellite`: +10 / -4 (en vez de lo actual).
+- `Combined Disasters`: texto aclarado.
+- `China`: -20 a cualquier intento de destruirla (local: revisar).
+- `Stonehenge`: inmune a grupos Magic **y** Plots/Resources Magic (motor: `immune` solo cubre ataques de grupos).
+- `Druids`: "even if it is Secret".
+- `Book of Kells`: +1 Poder regular y Global del Illuminati; grupo Magic ligado con token extra sin ataque a destruir.
+- `Clone Arrangers`: la Personality original no cuenta como destruida para metas.
+- `Nephews of God`: roll 2d6 antes de robar; 6 o menos -> roba carta extra del mazo elegido.
+- `Video Games`: +1 Poder a los otros grupos Computer (local: revisar).
+- `Lawyers`: +4 defensa vs Government/Corporate y "no pagas impuestos al IRS".
+- `Hawaii`: token extra cada turno; `OPEC`: roll 2d6-2 al comienzo del turno; `Flying Saucer`: takeover extra de Resource; `Wall Street`; `Warehouse 23`; `A.M.A.`; `Air Magic` (arte); `Anti-Nuclear Activists`; `Assertiveness Training` y familia (ya anaden alternativa 1 accion Illuminati? revisar); `Center for Weird Studies`; `Early Warning`; `Hoax`; `Israel`; `Italy`; `March On Washington` ("Requires Discard"); `Mutual Betrayal` (arte); `S.M.O.F.`; `Spear of Longinus` (Factory Set wording); `Templars` (arte); `Texas` (arte); `Volunteer Aid` ("free move"); `World Cup Victory`.
+- **NWO** (`A Thousand Points of Light`, `Fear and Loathing`, `Military-Industrial Complex`, `Political Correctness`, `Tax Reform`): textos reescritos con mas detalle; revisar cada NWO implementado.
+- `Good Polls` (arte), `I Lied` (arte), `I.R.S.` (arte), `Immortality Serum` (arte), `L-4 Society` (arte).
+
+> Nota: los escaneos PNG siguen siendo Limited; el inspector muestra el texto del
+> dataset (`c.text`), que en estas cartas ya es Unlimited. Ambos registros estan en
+> `c.referenceText`/`c.ocrText` (Limited) para trazabilidad.

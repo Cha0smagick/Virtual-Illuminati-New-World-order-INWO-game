@@ -1,8 +1,14 @@
 ﻿# Roadmap de las cartas restantes â€” actualizado tras L70
 
+> **Actualizacion 2026-12-27 (Fase 0 de la auditoria integral):**
+> canon de reglas = Unlimited/Factory Set; 11 "Reload" y Gnomes of Zurich ya aplican
+> la errata 1995 (`docs/audit/CARD_EDITION_DELTAS.md`); `Xanadu` pasa a Resource;
+> `Impostor` y `Eco-Guerrillas` corregidos; la IA ya juega Plots/Resources/habilidades;
+> layout de la mano sin tapar el registro y fuentes locales; suite **18/18** en verde.
+
 Estado medido (FASE 4, `node test_fase4_cards.js`): **351 cartas clasificadas**,
 **3 Plots/Resources sin mecanica** (declaradas `declared_noop`), **0 cartas
-bloqueadas**, 52 con status `unverified` (Groups, no deuda). Suite 13/13 en verde.
+bloqueadas**, 52 con status `unverified` (Groups, no deuda). Suite 18/18 en verde.
 
 ## A. Familia DESASTRES/RELIEF â€” CERRADA en L69 (auditoria Â§91)
 - International Weather Organization (L67), Survivalists (L68) y Red Cross /

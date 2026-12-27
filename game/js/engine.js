@@ -3204,6 +3204,13 @@ E.playResource=function(pid,handIdx,linkedToUid){
        * nada; la habilidad activable vive en E.weirdRefuel. */
       break;
     }
+    case 'xanadu_loyal':{
+      /* Xanadu es Resource (carta "Unique", sin objetivo): su lealtad es un
+         pasivo de su dueno mientras siga en juego, asi que colocar no hace mas
+         que registrarla. El veto al bonus de duplicados vive en faction_boost. */
+      log(c.name+': tus grupos no sufren el bonus de las cartas duplicadas');
+      break;
+    }
     case 'disaster_mod':{
       /* L32 — 414 Weather Satellite: colocar el Resource no ejecuta nada; el
        * +1 token extra lo da beginTurn (L32) y el modificador de ataques es
@@ -7959,7 +7966,7 @@ case 'bulk_power':{
       if(findOwnerPid(S.attack.targetUid)===pid)throw new Error(c.name+': el objetivo debe ser de un RIVAL');
       var dup38=pl.hand.some(function(h38){return C.cards[h38].id===card(tgF38.cardId).id;});
       if(!dup38)throw new Error(c.name+': necesitas un duplicado de '+card(tgF38.cardId).name+' en tu mano');
-      if(tgF38.xanaduLoyal)throw new Error(c.name+': Xanadu — lealtad eterna: el duplicado no da bonus contra este grupo');
+      if(tgF38.xanaduLoyal || resEntryOf(findOwnerPid(S.attack.targetUid),'xanadu_loyal'))throw new Error(c.name+': Xanadu — lealtad eterna: el duplicado no da bonus contra este grupo');
       S.attack.boosts.push({name:'Faction Fight',v:5});
       log(c.name+': +5 al ataque contra '+card(tgF38.cardId).name+' (duplicado en mano)');
       lastResult={ok:true,card:c.name};
@@ -9327,6 +9334,53 @@ case 'bulk_power':{
       if(!gAlign&&!gAttr)
         throw new Error(c.name+': la carta no declara ningun filtro (ni giftAlign ni giftAttr)');
       var gifted=[];
+      /* UNLIMITED (Card Changes 1995) para la familia "Reload": un solo grupo, o
+         dos o mas cuyo Poder ACTUAL sume 5 o menos; nunca uno que ya tenga ficha
+         ni uno al que se le impida recibirla; cuesta una accion del Illuminati.
+         Full Moon (reloadAny) beneficia a cualquier numero de Fanaticos. */
+      if(eff.unlimitedReload===true){
+        var pool=[];
+        walk(pl.structure,function(n){
+          if(n===pl.structure)return;
+          var gc=card(n.cardId); if(!gc)return;
+          if(gAlign&&nodeAligns(n,gc).indexOf(gAlign)<0)return;
+          if(gAttr&&!hasAttr(gc,gAttr,n))return;
+          if(!eff.reloadAny&&(n.tokens|0)>0)return;
+          if(n.devastated||n.paralyzed||n.zapped||n.actionStripped||noTokensFlag(n))return;
+          pool.push(n);
+        });
+        if(pl.illumTokens<1)
+          throw new Error(c.name+': requiere una accion de tu Illuminati');
+        var chosen=[];
+        if(pool.length&&eff.reloadAny) chosen=pool.slice();
+        else if(pool.length){
+          /* Eleccion determinista: primero el maximo numero de grupos cuyo Poder
+             actual sume <=5 (si son al menos dos); si no, el grupo de mayor Poder. */
+          var byPow=pool.slice().sort(function(a,b){ return curPower(a)-curPower(b); });
+          var acc=0,sub=[];
+          for(var gi=0;gi<byPow.length;gi++){
+            var pv=curPower(byPow[gi]);
+            if(acc+pv<=5){ acc+=pv; sub.push(byPow[gi]); }
+          }
+          if(sub.length>=2) chosen=sub;
+          else{
+            var best=pool[0];
+            for(var bi=1;bi<pool.length;bi++) if(curPower(pool[bi])>curPower(best)) best=pool[bi];
+            chosen=[best];
+          }
+        }
+        /* Coste y mutacion: solo despues de validar todo (P1-022). */
+        pl.illumTokens--;
+        chosen.forEach(function(n){ n.tokens=1; gifted.push(card(n.cardId).name); });
+        if(!gifted.length){
+          log(c.name+': no tiene ningun grupo tuyo que pueda recibir la ficha, se gasta sin efecto');
+        }else{
+          log(c.name+': 1 ficha de accion para '+gifted.length+' grupo(s) tuyo(s) — '+gifted.join(', ')+' (accion de Illuminati)');
+        }
+        lastResult={ok:true,gift:true,card:c.name,align:gAlign,attr:gAttr,
+                    granted:gifted.length,groups:gifted.slice()};
+        break;
+      }
       walk(pl.structure,function(n){
         if(n===pl.structure)return; /* la raiz es el Illuminati, no es "un grupo tuyo" */
         var gc=card(n.cardId);

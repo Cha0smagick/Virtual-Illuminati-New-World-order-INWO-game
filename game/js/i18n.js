@@ -231,7 +231,36 @@
     [/^(.+?): (.+?), su controlador directo, recibe Relief al acabar el turno$/, function (m) { return m[1] + ': ' + m[2] + ', its direct controller, gets Relief at the end of the turn'; }],
     [/^(.+?): la guerra biologica falla y (.+?) \(dueno del Place\) la destruye$/, function (m) { return m[1] + ': biological warfare fails and ' + m[2] + ' (owner of the Place) destroys it'; }],
     [/^Sin robo de Plot: el Relief no puede robar este turno$/, function () { return 'No Plot draw: Relief cannot draw this turn'; }],
-    [/^No quedan Plot cards que robar por el Relief$/, function () { return 'No Plot cards left to draw for Relief'; }]
+    [/^No quedan Plot cards que robar por el Relief$/, function () { return 'No Plot cards left to draw for Relief'; }],
+
+    /* --- IA juega Resources/Plots (Fase 0, 2026-12-27) --- */
+    [/^(.+?) juega el recurso (.+)$/, function (m) { return m[1] + ' plays the Resource ' + m[2]; }],
+    [/^(.+) esta listo para actuar \(gasta su ficha de accion\)$/, function (m) { return m[1] + ' is ready to act (spends its Action token)'; }],
+    [/^(.+?) queda enlazad[ao]: usa su ACCION \(una vez por turno\) para \+2 al Poder de cualquier ataque a destruir o Disaster$/, function (m) { return m[1] + ' is linked: use its ACTION (once per turn) for +2 Power to any attack to destroy or Disaster'; }],
+    [/^(.+?) queda enlazad[ao]: usa su ACCION para dar un bonus al Poder de un ataque ya declarado$/, function (m) { return m[1] + ' is linked: use its ACTION to give a Power bonus to an already declared attack'; }],
+    [/^(.+?) queda enlazad[ao]: tiene una ACCION para destruir un Resource de un rival \(tira 1d6\)$/, function (m) { return m[1] + ' is linked: it has an ACTION to destroy a rival Resource (roll 1d6)'; }],
+    [/^Warehouse 23 queda enlazada: puedes esconderle Resources nuevos bajo ella y exponerlos cuando quieras$/, function () { return 'Warehouse 23 is linked: you may hide new Resources under it and expose them whenever you like'; }],
+    [/^Immortality Serum: guardada sin enlazar \(podras usarla sobre una Personality recien jugada\)$/, function () { return 'Immortality Serum: kept unlinked (you may use it on a newly played Personality)'; }],
+    [/^Soulburner: se activa cuando un rival capture o destruya uno de tus grupos$/, function () { return 'Soulburner: triggers when a rival captures or destroys one of your groups'; }],
+    [/^Soulburner: (.+) roba 1 Plot tras la captura \(mazo compartido, opcion robar automatica\)$/, function (m) { return 'Soulburner: ' + m[1] + ' draws 1 Plot after the capture (shared deck, auto-draw option)'; }],
+    [/^Soulburner: (.+) roba (\d+) Plots? tras la (captura|destruccion) \(mazo compartido, opcion robar automatica\)$/, function (m) { return 'Soulburner: ' + m[1] + ' draws ' + m[2] + ' Plot(s) after the ' + (m[3] === 'captura' ? 'capture' : 'destruction') + ' (shared deck, auto-draw option)'; }],
+    [/^Cover-Up: (.+) usa la carta \(accion de (.+)\): el ataque contra (.+) se convierte en FALLO$/, function (m) { return 'Cover-Up: ' + m[1] + ' uses the card (action by ' + m[2] + '): the attack on ' + m[3] + ' becomes a MISS'; }],
+    [/^FALLO \(Cover-Up\) \u2014 ataque de (.+) fall\u00F3$/, function (m) { return 'MISS (Cover-Up) \u2014 ' + m[1] + "'s attack failed"; }],
+    [/^Flying Saucer: sin link \u2014 habilita un takeover extra de Resource por turno \(paga el Plot de arriba del mazo\)$/, function () { return 'Flying Saucer: unlinked \u2014 enables one extra Resource takeover per turn (pays the top Plot of the deck)'; }],
+    [/^Hitler's Brain: al destruir un grupo robaras 1 Plot extra; no podras controlar grupos Peaceful$/, function () { return "Hitler's Brain: when you destroy a group you draw 1 extra Plot; you cannot control Peaceful groups"; }],
+    [/^(.+?) queda enlazad[ao]: (.+)$/, function (m) { return m[1] + ' is linked: ' + m[2]; }],
+    [/^(Crystal Skull|Shroud of Turin): (.+) mira (\d+) carta\(s\) de la cima de su mazo de (plot|group)$/, function (m) { return m[1] + ': ' + m[2] + ' looks at ' + m[3] + ' card(s) from the top of their ' + m[4] + ' deck'; }],
+    [/^(Crystal Skull|Shroud of Turin): (.+) se queda (.+)$/, function (m) { return m[1] + ': ' + m[2] + ' keeps ' + m[3]; }],
+    [/^Cover-Up: (.+) deja pasar el ataque$/, function (m) { return 'Cover-Up: ' + m[1] + ' lets the attack through'; }],
+    [/^(.+?): (.+) ya tiene Poder (\d+) \(>= (\d+)\), la carta no tiene efecto$/, function (m) { return m[1] + ': ' + m[2] + ' already has Power ' + m[3] + ' (>= ' + m[4] + '), the card has no effect'; }],
+    [/^ANGST: Poder de (.+?) reducido permanentemente a (\d+) \(accion de (.+)\)$/, function (m) { return 'ANGST: ' + m[1] + "'s Power permanently reduced to " + m[2] + ' (action by ' + m[3] + ')'; }],
+    [/^Principia Discordia: ningun grupo coincide con sus clausulas; se gasta sin efecto$/, function () { return 'Principia Discordia: no group matches its clauses; spent with no effect'; }],
+    [/^Clipper Chip: tus Government groups ganan \+(\d+) de Poder$/, function (m) { return 'Clipper Chip: your Government groups gain +' + m[1] + ' Power'; }],
+    [/^Clipper Chip: no te quedan Government groups \u2014 se descarta$/, function () { return 'Clipper Chip: you have no Government groups left \u2014 discarded'; }],
+    [/^(.+?): (?:tu Illuminati|el Illuminati) gana \+(\d+) de Poder y Poder Global$/, function (m) { return m[1] + ': your Illuminati gains +' + m[2] + ' Power and Global Power'; }],
+    [/^Xanadu: tus grupos no sufren el bonus de las cartas duplicadas$/, function () { return 'Xanadu: your groups do not suffer the bonus of duplicating cards'; }],
+    [/^Principia Discordia: (\d+) grupo\(s\) afectados \u2014 (.+)$/, function (m) { return 'Principia Discordia: ' + m[1] + ' group(s) affected \u2014 ' + m[2]; }],
+    [/^Hitler's Brain: (.+) roba 1 Plot extra \(opcion robar automatica\)$/, function (m) { return "Hitler's Brain: " + m[1] + ' draws 1 extra Plot (auto-draw option)'; }]
   ];
   function tr(text) {
     if (!text) return text;

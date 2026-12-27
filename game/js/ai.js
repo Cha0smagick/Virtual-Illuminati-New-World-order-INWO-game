@@ -118,15 +118,25 @@ function openArrows(st, pid, nd) {
   return cap - (nd.children || []).length;
 }
 /* Only source-backed implemented +10 combat plots are safe to replay. */
+/* Unlimited: cualquier Plot con kind ejecutable entra. El filtro por
+   mechanicsStatus ('implemented'/'implemented-special') dejaba fuera los 194
+   Plots y los 35 Resources del dataset actual (estado 'implemented-pending-engine'),
+   o sea que la IA no jugaba practicamente nada. Solo se excluye lo que el motor
+   rechaza antes de ejecutar (unverified) o lo que no tiene efecto (declared_noop). */
+function playableKind(c) {
+  var k = c && c.effect && c.effect.kind;
+  if (!k || k === 'unverified' || k === 'plot_generic' || k === 'resource_generic') return null;
+  if (c.mechanicsStatus === 'unverified' || c.mechanicsStatus === 'source-text-unmapped') return null;
+  if (k === 'declared_noop' || k === 'goal') return null;
+  return k;
+}
 function sparePlotIdx(st, pid) {
   var h = st.players[pid].hand;
   for (var i = 0; i < h.length; i++) {
     var c = card(h[i]);
     if (!c || c.type !== 'plot') continue;
     var k = c.effect && c.effect.kind;
-    if (c.mechanicsStatus === 'implemented' || c.mechanicsStatus === 'implemented-special') {
-      if (k === 'boost10') return h[i];
-    }
+    if (k === 'boost10') return h[i];
   }
   return null;
 }
@@ -157,11 +167,11 @@ function playBestResource(E, st, pid) {
   var pl = st.players[pid];
   if (!pl || pl.usedResourceThisTurn || (pl.illumTokens | 0) <= 0) return false;
   var h = pl.hand || [];
-  var best = null, bs = -1;
+  var cands = [];
   for (var i = 0; i < h.length; i++) {
     var c = card(h[i]);
     if (!c || c.type !== 'resource') continue;
-    if (c.mechanicsStatus !== 'implemented' && c.mechanicsStatus !== 'implemented-special') continue;
+    if (!playableKind(c)) continue;
     var t = tx(h[i]);
     var s = 2;
     if (hasRe(t, /\+\d+\s*(to|on|for)?\s*(any|all)?\s*(control|attack|destroy)/)) s += 5;
@@ -170,10 +180,13 @@ function playBestResource(E, st, pid) {
     if (hasRe(t, /immune|immunity/)) s += 3;
     if (hasRe(t, /double|twice/)) s += 2;
     if (g_goalHack && hasRe(t, /aid|defen[cs]e/)) s += 1;
-    if (s > bs) { bs = s; best = h[i]; }
+    cands.push({ idx: h[i], s: s });
   }
-  if (!best || bs <= 0) return false;
-  try { E.playResource(pid, best, null); return true; } catch (e) { return false; }
+  cands.sort(function (a, b) { return b.s - a.s; });
+  for (var k = 0; k < cands.length; k++) {
+    try { E.playResource(pid, cands[k].idx, null); return true; } catch (e) { /* siguiente recurso */ }
+  }
+  return false;
 }
 var g_goalHack = false;
 
@@ -232,7 +245,7 @@ function playUsefulPlots(E, st, pid) {
       var c = card(h[i]);
       if (!c || c.type !== 'plot') continue;
       var t = tx(h[i]), k = (c.effect || {}).kind;
-      if (c.mechanicsStatus !== 'implemented' && c.mechanicsStatus !== 'implemented-special') continue;
+      if (!playableKind(c)) continue;
       try {
         if (k === 'paralyze' || k === 'freeze' || hasRe(t, /paraly[sz]e|attribute freeze/)) {
           var tn = strongestEnemyNode(s2, pid, 6);
@@ -250,8 +263,9 @@ function playUsefulPlots(E, st, pid) {
           if (dn) { E.playPlot(pid, h[i], dn.uid); acted = true; break; }
         } else if (k === 'nwo' || /new world order/.test(String(c.name).toLowerCase())) {
           E.playPlot(pid, h[i], null); acted = true; break;
-        } else if ((c.effect || {}).kind === 'goal' || /(^|\W)goal(s)?(\W|$)/.test(t) || /goal/i.test(String(c.name))) {
-          if (gi.near || (gi.type === 'destroy' && gi.have >= 6)) { E.playPlot(pid, h[i], null); acted = true; break; }
+        } else if (k === 'goal' || /(^|\W)goal(s)?(\W|$)/.test(t) || /goal/i.test(String(c.name))) {
+          /* Una Goal card NO se juega: se revela con E.declareGoalVictory. */
+          continue;
         } else if (k === 'power_increase' || hasRe(t, /power (is|becomes|increased)/)) {
           var own = strongestOwnNode(s2, pid, 5);
           if (own) { E.playPlot(pid, h[i], own.uid); acted = true; break; }
@@ -279,9 +293,79 @@ function curPow(st, nd, c) {
 function logless(k, n) { try { if (window.AI_LOG) window.AI_LOG.push(k + ': ' + n); } catch (e) {} }
 
 /* ---------- evaluación de ataques ---------- */
+/* --- prefiltro de ataques legales -------------------------------------------
+   El motor rechaza un ataque por inmunidades que se pueden LEER del estado
+   publico: fallo previo contra el rival en el turno (immuneFrom), estructura
+   inmune (attack_immune / combo_bonus.immune), Discordian (Government/Straight)
+   y guardia de primer turno. Declararlos igualmente hacia que el 37% de los
+   ataques de la IA acabara en rechazo y en ruido de log. */
+function aiVsMatch(vs, tNode, tCard) {
+  if (!vs) return true;
+  var al = alignsOf(tCard);
+  if (vs.align && al.indexOf(String(vs.align).toLowerCase()) < 0) return false;
+  if (vs.notAlign && al.indexOf(String(vs.notAlign).toLowerCase()) >= 0) return false;
+  if (Array.isArray(vs.aligns) && vs.aligns.length) {
+    var want = vs.aligns.map(function (a) { return String(a).toLowerCase(); });
+    var hit = vs.match === 'any'
+      ? want.some(function (a) { return al.indexOf(a) >= 0; })
+      : want.every(function (a) { return al.indexOf(a) >= 0; });
+    if (!hit) return false;
+  }
+  var attrs = (tCard && tCard.attributes) || [];
+  if (tNode && tNode.attrsAdded) attrs = attrs.concat(tNode.attrsAdded);
+  var has = function (x) { return attrs.indexOf(String(x).toLowerCase()) >= 0; };
+  if (vs.attr && !has(vs.attr)) return false;
+  if (vs.notAttr && has(vs.notAttr)) return false;
+  if (Array.isArray(vs.attrs) && vs.attrs.length) {
+    var any = vs.match === 'any';
+    var ok = any ? vs.attrs.some(has) : vs.attrs.every(has);
+    if (!ok) return false;
+  }
+  if (vs.subtype && (!tCard || tCard.subtype !== String(vs.subtype).toLowerCase())) return false;
+  if (vs.cardId && (!tCard || tCard.id !== vs.cardId)) return false;
+  if (typeof vs.minPower === 'number' && !(tCard && tCard.power >= vs.minPower)) return false;
+  if (typeof vs.maxPower === 'number' && !(tCard && tCard.power <= vs.maxPower)) return false;
+  return true;
+}
+function aiOwnerHasStructureImmunity(st, ownerPid, attNode, attCard, atkType) {
+  var pl = st.players[ownerPid];
+  if (!pl) return false;
+  var blocked = false;
+  walkNodes(pl.structure, function (nd) {
+    if (blocked || nd.cardId == null) return;
+    var c = card(nd.cardId);
+    if (!c || !c.effect) return;
+    var e = c.effect.kind === 'attack_immune' ? c.effect
+      : (c.effect.kind === 'combo_bonus' ? c.effect.immune : null);
+    if (!e) return;
+    if (e.onlyDestroy && atkType !== 'destroy') return;
+    if (e.protects && !aiVsMatch(e.protects, nd, c)) return;
+    if (aiVsMatch(e.vsAtk || e.vs || {}, attNode, attCard)) blocked = true;
+  });
+  return blocked;
+}
+function aiDiscordianBlocks(st, ownerPid, attCard) {
+  var owner = st.players[ownerPid];
+  if (!owner) return false;
+  var ic = card(owner.illumId), eff = ic && ic.effect;
+  if (!eff || eff.code !== 'discordian') return false;
+  if (attCard && attCard.effect && attCard.effect.ignoreDiscordian === true) return false;
+  var al = alignsOf(attCard);
+  return al.indexOf('government') >= 0 || al.indexOf('straight') >= 0;
+}
+function aiTargetLegal(st, pid, att, ac, q, tn, tc, type) {
+  if (!tn || !tc) return false;
+  var enemy = st.players[q];
+  if (!enemy) return false;
+  if (enemy.immuneFrom && enemy.immuneFrom[pid] && enemy.immuneFrom[pid].indexOf(tn.uid) >= 0) return false;
+  if (aiDiscordianBlocks(st, q, ac)) return false;
+  if (aiOwnerHasStructureImmunity(st, q, att, ac, type)) return false;
+  return true;
+}
 function candidateAttacks(E, st, pid) {
   var out = [];
   if (st.config && st.config.players && st.config.players.length === 2 && st.turn < 2) return out;
+  if (st.players.length === 2 && st.players.some(function (pl) { return (pl.turnsCompleted | 0) < 1; })) return out;
   var me = st.players[pid];
   if (!me) return out;
   var gi = goalInfo(st, pid);
@@ -316,15 +400,17 @@ function candidateAttacks(E, st, pid) {
         var tc = card(tn.cardId); if (!tc) return;
         var tAl = alignsOf(tc), secretT = tAl.indexOf('secret') >= 0;
         if (secretT && !secretA && !ac._isIllu) return;
+        var legalCtl = arrows > 0 && aiTargetLegal(st, pid, att, ac, q, tn, tc, 'control');
+        var legalDst = aiTargetLegal(st, pid, att, ac, q, tn, tc, 'destroy');
         /* controlar rival */
-        if (arrows > 0) {
+        if (legalCtl) {
           var estC = estimateControl(st, ac, tc, tn);
           var valC = subtreeValue(st, tn.uid) * (isLeader ? 1.35 : 1) * (gi.doubleAttr && tAl.indexOf(gi.doubleAttr) >= 0 ? 1.6 : 1);
           if (estC >= floorCtl) out.push({ type: 'control', att: att.uid, target: tn.uid, est: estC, ev: winProb(estC) * valC * 2.4, handTarget: false });
         }
         /* destruir: prioridad lider y metas de destruccion */
         var wantDestroy = isLeader || gi.type === 'destroy';
-        if (wantDestroy) {
+        if (wantDestroy && legalDst) {
           if (illumCode(st, pid) === 'shangrila' && !(tAl.indexOf('violent') >= 0)) return;
           var estD = estimateDestroy(st, ac, tc, tn);
           if (estD >= floorDst) out.push({ type: 'destroy', att: att.uid, target: tn.uid, est: estD, ev: winProb(estD) * subtreeValCard(tc) * 1.7, handTarget: false });
@@ -514,7 +600,7 @@ function respondInternal(E, q) {
 /* ---------- TURNO COMPLETO ---------- */
 function takeTurn(E, pid) {
   var st = E.getState();
-  if (st.phase === 'gameover') return;
+  if (!st || st.phase === 'gameover' || st.phase !== 'main') return;
   E.drawPlot(pid);
   /* P1-027: robar la Plot es el suceso que abre la ventana de EMBEZZLEMENT. */
   settleWindows(E);
@@ -605,6 +691,10 @@ function settleEventWindow(E) {
 function settleDrawWindow(E) {
   var st = E.getState();
   if (!st || !st.pendingDraw) return;
+  /* La eleccion de robo es del jugador que roba (publicState solo la proyecta
+     cuando byPid===currentPid). Si el que roba es un humano, la ventana es SUYA
+     y la IA no puede elegir por el. */
+  if (st.players && st.players[st.currentPid] && st.players[st.currentPid].human) return;
    var DR = st.pendingDraw;
    /* L29 — la ventana SEARCH de Crop Circles no es un robo: la carta ya se jugo
       y el mazo entero sigue en el deck. Politica NEUTRA: coger la de cima
@@ -769,12 +859,110 @@ function settleNegationWindow(E) {
   catch (e) { aiErr('[INWO] AI negacion: ' + (e && e.message ? e.message : e)); }
 }
 
+/* ---- ventanas de final de lote (P0 Fase 0): peek, Cover-Up, Suicide Squad,
+   pendingAttack y turnStart. Cada una deja intacta la ventana si un humano
+   tiene que decidir en ella; si no, la cierra con una politica honesta. ---- */
+function settlePeekWindow(E) {
+  var st = E.getState();
+  if (!st || !st.pendingPeek) return;
+  var PK = st.pendingPeek;
+  var pl = st.players[PK.byPid];
+  if (pl && pl.human) return;
+  /* Si un humano puede jugar Double-Cross (peek_block) o tiene la ventana en su
+     mano, se deja abierta para que la UI se la ofrezca. */
+  if (PK.responders && PK.responders.some(function (r) {
+    var p = st.players[r.pid];
+    return p && p.human && p.hand.indexOf(r.cardIdx) >= 0;
+  })) return;
+  try {
+    if (PK.cancelledBy) { E.resolvePendingPeek({}, PK.byPid); return; }
+    if (PK.staged) {
+      if (PK.stage === 1) {
+        var rival = st.players[PK.rivalPid];
+        if (rival && rival.human) return;
+        E.resolvePendingPeek({ janitorPick: 0 }, PK.rivalPid);
+      } else if (PK.stage === 2) {
+        E.resolvePendingPeek({ janitorBlind: 'picked' }, PK.byPid);
+      }
+      return;
+    }
+    var act = {};
+    if (PK.kind === 'peek_steal' && PK.cards && PK.cards.length) act = { steal: PK.cards[0].idx };
+    else if (PK.kind === 'peek_expose' && PK.cards && PK.cards.length) act = { exposeEqual: PK.cards.length };
+    else if (PK.kind === 'peek_rob' && PK.cards && PK.cards.length) act = { exposeAll: true };
+    else if (PK.discardable && PK.cards && PK.cards.length) act = { discardOne: PK.cards[0].idx };
+    E.resolvePendingPeek(act, PK.byPid);
+  } catch (e) { aiErr('[INWO] AI peek: ' + (e && e.message ? e.message : e)); }
+}
+function settleCoverupWindow(E) {
+  var st = E.getState();
+  if (!st || !st.pendingCoverup) return;
+  var CV = st.pendingCoverup;
+  var pl = st.players[CV.byPid];
+  if (pl && pl.human) return;
+  var use = false;
+  if (pl && pl.hand) {
+    for (var i = 0; i < pl.hand.length; i++) {
+      var c = card(pl.hand[i]);
+      if (c && c.effect && c.effect.kind === 'coverup_react') { use = true; break; }
+    }
+  }
+  try { E.resolveCoverup(CV.byPid, use); }
+  catch (e) {
+    aiErr('[INWO] AI Cover-Up: ' + (e && e.message ? e.message : e));
+    try { if (E.getState().pendingCoverup) E.resolveCoverup(CV.byPid, false); } catch (e2) {}
+  }
+}
+function settleResDestroyWindow(E) {
+  var st = E.getState();
+  if (!st || !st.pendingResDestroy) return;
+  var RD = st.pendingResDestroy;
+  var pl = st.players[RD.byPid];
+  if (pl && pl.human) return;
+  var target = null;
+  for (var q = 0; q < st.players.length && !target; q++) {
+    if (q === RD.byPid) continue;
+    var rs = st.players[q].resources || [];
+    for (var i = 0; i < rs.length; i++) {
+      if (card(rs[i].cardId)) { target = rs[i].uid; break; }
+    }
+  }
+  try { E.resolveResDestroy(target ? { resUid: target } : { pass: true }); }
+  catch (e) {
+    aiErr('[INWO] AI Resource: ' + (e && e.message ? e.message : e));
+    try { if (E.getState().pendingResDestroy) E.resolveResDestroy({ pass: true }); } catch (e2) {}
+  }
+}
+function settlePendingAttackWindow(E) {
+  var st = E.getState();
+  if (!st || !st.pendingAttack) return;
+  /* Bodyguard / Talisman: si un humano tiene uno en mano, la ventana es suya. */
+  for (var q = 0; q < st.players.length; q++) {
+    var p = st.players[q];
+    if (!p || !p.human) continue;
+    var h = p.hand || [];
+    for (var i = 0; i < h.length; i++) {
+      var k = card(h[i]) && card(h[i]).effect && card(h[i]).effect.kind;
+      if (k === 'bodyguard' || k === 'talisman') return;
+    }
+  }
+  try { E.resolvePendingAttack(); }
+  catch (e) { aiErr('[INWO] AI pendingAttack: ' + (e && e.message ? e.message : e)); }
+}
+/* NOTA: pendingTurnStart NO se cierra aqui a proposito. El motor solo lo abre
+   cuando un HUMANO distinto del jugador del turno tiene 405/364/366 en mano
+   (engine.js endTurn), asi que cerrarlo seria robarle su ventana. */
+
 function settleWindows(E) {
   settleNegationWindow(E);
   settleLyhfWindow(E);
   settleLipsWindow(E);
   settleMaskWindow(E);
   settleAlignEditWindow(E);
+  settlePeekWindow(E);
+  settleCoverupWindow(E);
+  settleResDestroyWindow(E);
+  settlePendingAttackWindow(E);
   settleDrawWindow(E);
   settleEventWindow(E);
   settleRollWindow(E);

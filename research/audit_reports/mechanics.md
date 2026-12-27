@@ -1,26 +1,32 @@
 # Auditoría de mecánicas — INWO
 
 ## Familias de efecto
-- unverified: 135 (bloqueado: falta fuente/motor)
-- ability_unverified: 20 (bloqueado: falta fuente/motor)
+- combo_bonus: 54 (motor específico)
+- unverified: 44 (bloqueado: falta fuente/motor)
+- ability_unverified: 19 (bloqueado: falta fuente/motor)
 - illu_special: 18 (motor específico)
 - boost10: 15 (motor específico)
 - disaster: 13 (motor específico)
+- group_action: 12 (motor específico)
 - goal: 12 (motor específico)
+- atk_bonus: 11 (motor específico)
 - token_gift: 11 (motor específico)
 - power_increase: 10 (motor específico)
 - force_align: 9 (motor específico)
 - bulk_power: 8 (motor específico)
-- atk_bonus: 7 (motor específico)
 - disaster_defence: 5 (motor específico)
 - assassination: 5 (motor específico)
 - resource_effect: 5 (motor específico)
 - dup_enabler: 4 (motor específico)
 - attack_boost: 4 (motor específico)
 - attack_privilege: 3 (motor específico)
+- declared_noop: 3 (motor específico)
 - res_attack_bonus: 3 (motor específico)
 - deck_manip: 3 (motor específico)
+- def_bonus: 2 (motor específico)
 - controller_token_if: 2 (motor específico)
+- power_grant: 2 (motor específico)
+- power_per_count: 2 (motor específico)
 - takeover_return: 2 (motor específico)
 - combo_attack: 2 (motor específico)
 - resistance_increase: 2 (motor específico)
@@ -30,12 +36,24 @@
 - plot_negate_prev: 2 (motor específico)
 - control_arrows: 2 (motor específico)
 - align_edit: 2 (motor específico)
+- power_if_card: 1 (motor específico)
 - clone_revive: 1 (motor específico)
+- comics_zero: 1 (motor específico)
+- hand_limit_bonus: 1 (motor específico)
+- eff_shield: 1 (motor específico)
 - self_tokens_double: 1 (motor específico)
 - fraternal_draw: 1 (motor específico)
+- attack_immune: 1 (motor específico)
+- kkk_double: 1 (motor específico)
+- no_goal_destroy: 1 (motor específico)
+- opec_roll: 1 (motor específico)
 - corporate_extra_draw: 1 (motor específico)
+- pollster_shield: 1 (motor específico)
+- punk_ban_aids: 1 (motor específico)
+- puppet_align: 1 (motor específico)
 - communist_bonuses: 1 (motor específico)
 - plot_cache: 1 (motor específico)
+- undergroundnewspapers: 1 (motor específico)
 - sin-effect: 1 (sin efecto)
 - plot_negate_steal: 1 (motor específico)
 - light_no_opposed: 1 (motor específico)
@@ -64,6 +82,7 @@
 - computervirus: 1 (motor específico)
 - corruption_relief: 1 (motor específico)
 - counterspell: 1 (motor específico)
+- resource_recover: 1 (motor específico)
 - coverup_react: 1 (motor específico)
 - cropcircles: 1 (motor específico)
 - tripled_once: 1 (motor específico)
@@ -144,14 +163,14 @@
 
 ## Estados de mecánica
 - implemented: 1
-- implemented-pending-engine: 240
+- implemented-pending-engine: 332
 - implemented-special: 18
-- source-text-unmapped: 27
-- unverified: 135
+- source-text-unmapped: 26
+- unverified: 44
 - Pendientes de verificación/motor: source-text-unmapped, unverified
 
 ## Simulación y sanidad
-- Muestras de dados: 19
+- Muestras de dados: 32
 - Dados inválidos: 0
 - NaN: 0
 - Poder null: 0

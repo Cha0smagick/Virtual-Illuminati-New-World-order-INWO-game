@@ -3,6 +3,24 @@
    Estética: expediente clasificado / sello dorado / terminal tipewriter
    Paleta: navy profundo · oro ámbar · cyan vigilancia · hueso
    ============================================================ */
+/* Fuentes locales (SIL OFL, descargadas de Google Fonts): antes se declaraban
+   Cinzel y Special Elite sin @font-face ni <link>, asi que todo caia a Georgia /
+   Consolas. Con los woff2 en game/fonts/ la tipografia del diseno carga offline. */
+@font-face {
+  font-family: 'Cinzel';
+  src: url('../fonts/cinzel-latin.woff2') format('woff2');
+  font-weight: 700 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Special Elite';
+  src: url('../fonts/special-elite-latin.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --navy0: #070B1A;
   --navy: #0B1026;
@@ -37,6 +55,14 @@ body {
     var(--navy);
   min-height: 100vh;
 }
+
+/* Shell de partida: cabecera fija, main con scroll interno y mano SIEMPRE visible
+   al pie. Antes #handBar era position:sticky y, a >=1025px, tapaba #logPanel
+   (medido: barra 382px sobre un log que empezaba 48px mas abajo). Ahora la
+   barra vive en el flujo del flex y el scroll vive en main. */
+body.ingame #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+body.ingame #app > header { flex: 0 0 auto; }
+body.ingame main { flex: 1 1 auto; min-height: 0; width: 100%; overflow-y: auto; align-content: start; }
 
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-track { background: rgba(0, 0, 0, .3); }
@@ -296,7 +322,8 @@ img.sm { width: 46px; height: auto; }
    infinito. Ese era el parpadeo real (y el "las cartas quieren acomodarse").
    REGLA: nada dentro de la barra puede depender del contenido variable. */
 #handBar {
-  position: sticky; bottom: 0; z-index: 40;
+  /* Ya no es sticky (tapaba el registro): es el pie del flex de #app. */
+  position: relative; z-index: 40; flex: 0 0 auto;
   /* GRID, no flex-wrap. Un flex con wrap puede re-venir a_lineas segun el
      contenido: eso fue lo que movia las cartas bajo el cursor. Con named areas
      la topologia es fija y NADA puede reubicarse por contenido variable. */
@@ -327,7 +354,8 @@ img.sm { width: 46px; height: auto; }
    y con ella el ancho útil, lo que re-envuelve las cartas y las desplaza. */
 #actionBtns {
   grid-area: btns; width: auto;
-  max-height: 240px; overflow-y: auto; scrollbar-gutter: stable;
+  /* Sin scroll interno: "5 · End turn" quedaba fuera del area visible. */
+  max-height: none; overflow: visible;
   display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start;
   /* P1-072 (M4): el separador entre la mano y las acciones pertenece a la COLUMNA de
      acciones, no a la fila de cartas. #handCards es un flex cuyo ancho depende de
@@ -501,7 +529,8 @@ img.sm { width: 46px; height: auto; }
 
 /* ---------- REGISTRO (terminal tipewriter) ---------- */
 #logPanel {
-  max-width: 1780px; margin: 0 auto; width: calc(100% - 36px);
+  grid-column: 1 / -1;
+  width: 100%; max-width: none; margin: 0;
   height: 225px;
   display: flex; flex-direction: column;
   background: linear-gradient(180deg, #0a0f24, #070b1a);
@@ -833,34 +862,35 @@ img.sm { width: 46px; height: auto; }
   #board .panel:last-of-type { grid-area: p2; }
   .neutral { grid-area: neutral; }
   #handBar { position: static; }
-  /* En pantallas estrechas cada zona ocupa su propia fila. Como #handBar ahora es
-     GRID con named areas, basta con re-declarar areas y columnas: los antiguos
-     `flex:...`serian inertes. */
+  /* Barra compacta: sin #cardInfo (no hay hover en tactil y ocupaba 52px), mano
+     en carril horizontal con snap y acciones en una sola fila desplazable.
+     Total <= 260px en 390x844 (antes 1128px: la barra entera tapaba la pantalla). */
   #handBar {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "info" "cards" "btns" "hint";
+    grid-template-areas: "cards" "btns" "hint";
+    gap: 6px; padding: 8px 10px 6px;
   }
-  /* P1-071 / P1-072 (M4) — en vertical NO hay scroll horizontal, a proposito.
-     Motivo tecnico, no estetico: en CSS, si un eje de `overflow` es auto/scroll, el
-     otro `visible` SE COMPUTA A auto. O sea que un `overflow-x:auto` para deslizar una
-     mano ancha recortaria TAMBIEN el crecimiento vertical de la carta => el zoom
-     volveria a cortarse, que es exactamente el bug que se arreglo en M1. No se puede
-     tener scroll horizontal y zoom vertical a la vez en la misma caja.
-     Decision: en pantallas estrechas la mano ENVUELVE a varias filas (una fila fija de
-     ancho > pantalla es ilegible igual), la miniatura baja a 92px y el zoom se queda en
-     1.3. La lectura fina la aporta #cardPeek, que es position:fixed y no la recorta
-     ningun ancestro — el mismo camino que usa Arena en movil. */
+  #cardInfo { display: none; }
   #handCards, #actionBtns { max-height: none; border-right: none; border-left: none; }
   #handCards {
-    max-height: none; overflow: visible;
-    justify-content: flex-start; gap: 6px;
+    flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
+    justify-content: flex-start; align-items: flex-end; gap: 6px;
+    padding: 4px 4px 6px; scroll-snap-type: x proximity;
+    /* overflow-x:auto recorta el zoom vertical de hover, que en tactil no existe;
+       la lectura completa la da #cardPeek (position:fixed) y, mas adelante, el
+       tap-to-zoom del rediseno. */
   }
-  #handCards .handCard { width: 92px; transform-origin: bottom center; }
+  #handCards .handCard { width: 92px; flex: 0 0 auto; transform-origin: bottom center; scroll-snap-align: start; }
   #handCards .handCard:hover, #handCards .handCard:focus-visible { transform: scale(1.3); }
   #handCards .handCard:active { transform: scale(1.28); }
   #handCards .handCard.picked:hover, #handCards .handCard.picked:focus-visible { transform: scale(1.3); }
-  #actionBtns { width: auto; }
-  #cardInfo { height: 52px; min-height: 52px; max-height: 52px; }
+  #actionBtns {
+    width: auto; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
+    align-content: flex-start; gap: 6px; padding-bottom: 4px;
+  }
+  #actionBtns .bgrp { flex: 0 0 auto; width: auto; white-space: nowrap; }
+  #actionBtns button { flex: 0 0 auto; white-space: nowrap; }
+  #actionHint { font-size: 12px; }
   .stamp { right: -30px; font-size: 11px; }
   .langpill { top: 0; right: 0; }
 }

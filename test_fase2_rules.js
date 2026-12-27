@@ -785,7 +785,7 @@ function readyToAttack(pid) {
   ok(findNode(E._raw().players[sh].structure, 's2') === null,
     'P1-009 Shangri-La Sí pierde un grupo Violent (el veto no es absoluto)');
 
-  /* ---- 8) Gnomes: +4 contra Corporate ---- */
+  /* ---- 8) Gnomes: SIN +4 contra Corporate (errata Unlimited 1995) ---- */
   fresh('gnomesofzurich1', 'bavarianilluminati1');
   var gn2 = pidOf('gnomesofzurich');
   var dvn = 1 - gn2;
@@ -795,8 +795,8 @@ function readyToAttack(pid) {
   plant(dvn, 'gd', corp.idx, 1);
   E.declareAttack(gn2, 'control', { attackerUid: 'ga', uid: 'gd' });
   var dg = E.previewStrength();
-  ok(dg.notes.some(function (n) { return /Bonus del Illuminati atacante: \+4/.test(n); }),
-    'P1-009 Gnomes +4 contra ' + corp.name + ' -> ' + JSON.stringify(dg.notes));
+  ok(!dg.notes.some(function (n) { return /Bonus del Illuminati atacante: \+4/.test(n); }),
+    'P1-009 Gnomes ya NO tiene +4 contra ' + corp.name + ' (Unlimited) -> ' + JSON.stringify(dg.notes));
 
   /* ---- 9) Adepts of Hermes: +6 contra Magic (o nota de bloqueo por datos) ---- */
   var magic = groupBy(function (c) { return (c.power || 0) > 0 && hasAttr(c, 'magic'); });
@@ -3317,20 +3317,21 @@ function readyToAttack(pid) {
   plant(0, 'b1', bank, 0);
   plant(0, 'b2', bank, 1);
   plant(0, 'x1', violent, 0);
+  E._raw().players[0].illumTokens = 1; /* Unlimited: los Reload cuestan accion de Illuminati */
   put(0, BM);
   var r1 = E.playPlot(0, BM.idx, null, {});
   ok(tokensOf(0, 'b1') === 1, 'L1 Bank Merger da ficha al Bank que no tenia -> ' + tokensOf(0, 'b1'));
   ok(tokensOf(0, 'b2') === 1, 'L1 Bank Merger NO duplica: deja 1, no 2 -> ' + tokensOf(0, 'b2'));
   ok(tokensOf(0, 'x1') === 0, 'L1 Bank Merger NO toca un Violent (filtra por atributo bank) -> ' + tokensOf(0, 'x1'));
-  ok(r1.lastPlotResult && r1.lastPlotResult.granted === 2,
-    'L1 lastPlotResult informa 2 grupos -> ' + JSON.stringify(r1.lastPlotResult && r1.lastPlotResult.granted));
+  ok(r1.lastPlotResult && r1.lastPlotResult.granted === 1,
+    'L1 Unlimited lastPlotResult informa 1 grupo (solo b1 puede recibir ficha) -> ' + JSON.stringify(r1.lastPlotResult && r1.lastPlotResult.granted));
   ok(E._raw().plotDiscard.indexOf(BM.idx) >= 0, 'L1 la Plot usada llega a la pila de descarte (P1-025)');
   /* NO se mira solo la ULTIMA linea: desde §38 (P1-027) descartar una Plot abre
    * la ventana de SUCESO, asi que si alguien robo Embezzlement o Stealing the
    * Plans, el log sigue con "VENTANA DE SUCESO ABIERTA: ...". El efecto se
    * busca en TODO el log, no en la ultima entrada. */
   var logMsgs = E._raw().log.map(function (e) { return e.msg || ''; });
-  ok(logMsgs.some(function (m) { return /2 grupo/.test(m); }),
+  ok(logMsgs.some(function (m) { return /1 grupo/.test(m); }),
     'L1 el log dice cuantos grupos recibieron ficha -> ' + logMsgs.slice(-3).join(' | '));
 
   /* --- 2) PLANO IDEOLOGIA. Reload! filtra por la ideologia `violent`: el Bank y el
@@ -3339,6 +3340,7 @@ function readyToAttack(pid) {
   plant(0, 'v1', violent, 0);
   plant(0, 'b1', bank, 0);
   plant(0, 'c1', criminal, 0);
+  E._raw().players[0].illumTokens = 1; /* Unlimited: Reload cuesta accion de Illuminati */
   put(0, RL);
   E.playPlot(0, RL.idx, null, {});
   ok(tokensOf(0, 'v1') === 1, 'L1 Reload! da ficha al Violent -> ' + tokensOf(0, 'v1'));
@@ -3353,6 +3355,7 @@ function readyToAttack(pid) {
   plant(0, 'v1', violent, 0);
   var dev = plant(0, 'v2', violent, 0); dev.devastated = true;
   var par = plant(0, 'v3', violent, 0); par.paralyzed = true;
+  E._raw().players[0].illumTokens = 1; /* Unlimited: Reload cuesta accion de Illuminati */
   put(0, RL);
   E.playPlot(0, RL.idx, null, {});
   ok(tokensOf(0, 'v1') === 1, 'L1 el grupo sano si recibe ficha -> ' + tokensOf(0, 'v1'));
@@ -3367,6 +3370,7 @@ function readyToAttack(pid) {
   plant(0, 'b1', bank, 0);
   plantUnder(0, 'b1', 'v1', violent, 0);
   plantUnder(0, 'v1', 'v2', violent, 0);
+  E._raw().players[0].illumTokens = 1; /* Unlimited: Reload cuesta accion de Illuminati */
   put(0, RL);
   E.playPlot(0, RL.idx, null, {});
   ok(tokensOf(0, 'v1') === 1, 'L1 el titere de primer nivel recibe ficha -> ' + tokensOf(0, 'v1'));
@@ -3379,6 +3383,7 @@ function readyToAttack(pid) {
   fresh('bavarianilluminati1', 'servantsofcthulhu1');
   plant(0, 'b1', bank, 0);
   plant(0, 'v1', violent, 0);
+  E._raw().players[0].illumTokens = 1; /* Unlimited: Full Moon cuesta accion de Illuminati */
   put(0, FM);   /* Full Moon es fanatic: esta estructura no tiene ninguno */
   var r5 = E.playPlot(0, FM.idx, null, {});
   ok(tokensOf(0, 'b1') === 0 && tokensOf(0, 'v1') === 0,
@@ -3467,12 +3472,14 @@ function readyToAttack(pid) {
      }), 'L2 la Plot queda LINKED al objetivo, como pide el texto');
   /* PRUEBA EN NEGRO del lado de la SUMA: un consumidor real del motor (token_gift)
      ya ve la alineacion nueva. */
+  E._raw().players[0].illumTokens = 1; /* Unlimited: Reload cuesta accion de Illuminati */
   put(0, RL);
   E.playPlot(0, RL.idx, null, {});
   ok(nodeOf(0, 't1').tokens === 1,
      'L2 Reload! (violent) ahora SI alcanza al grupo forzado -> tokens=' + nodeOf(0, 't1').tokens);
   /* Y el lado de la RESTA se comprueba sobre el estado del nodo, porque
      tokens=1 es idempotente y no podria distinguir los dos casos. */
+  E._raw().players[0].illumTokens = 1; /* Unlimited: Flower Power cuesta accion de Illuminati */
   put(0, FP);
   E.playPlot(0, FP.idx, null, {});
   ok(nodeOf(0, 't1').tokens === 1,
@@ -8286,7 +8293,7 @@ var C22 = {
 };
 ok(C22.hoax != null && C22.secrets != null && C22.compsec != null && C22.gift != null
   && C22.auditor != null && C22.straight != null, 'L22 las 6 cartas de fixture existen en el mazo');
-ok(C.cards[C22.gift].effect.kind === 'token_gift', 'L22 240 Dollars for Decency es token_gift (sin coste impreso)');
+ok(C.cards[C22.gift].effect.kind === 'token_gift' && C.cards[C22.gift].effect.unlimitedReload === true, 'L22 240 Dollars for Decency es token_gift Unlimited (requiere accion Illuminati)');
 ok(C.cards[C22.auditor].effect.payAttrAny.indexOf('computer') >= 0,
   'L22 386 The Auditor From Hell "concierne a Computers" por payAttrAny');
 function neg22() { return E.negationStatus(); }
@@ -8317,6 +8324,9 @@ function payer22(pid, withTokens) {
  * 240 Dollars for Decency pondria una. Si la Plot se anula, se queda en 0. */
 function target22() { plant(0, 'sg22', C22.straight, 0); return node16(0, 'sg22'); }
 function playGift22() {
+  /* Unlimited: Dollars for Decency cuesta 1 accion del Illuminati. */
+  var r0 = E._raw();
+  if ((r0.players[0].illumTokens | 0) < 1) r0.players[0].illumTokens = 1;
   var out = E.playPlot(0, C22.gift, null);
   return out && out.lastPlotResult;
 }
@@ -11663,21 +11673,21 @@ function err26(fn) { return throwMsgL14(fn); }
     ok40(/no ha llegado Relief/.test(m40 || ''), 'L40.S5e Corruption sin Relief previo lanza');
   })();
 
-  /* S6 — Xanadu: lealtad eterna; el duplicado rival (Faction Fight) no da bonus. */
+  /* S6 - Xanadu: Resource Unique; mientras esta en juego tus grupos no reciben
+     el bonus de cartas duplicadas (Faction Fight). */
   (function () {
     fresh(idxOfId('bavarianilluminati1'), idxOfId('servantsofcthulhu1'));
     var R40 = E._raw();
     var g40 = firstBy40(function (c40) { return c40.type === 'group' && !((c40.alignments || []).indexOf('peaceful') >= 0 || (c40.attributes || []).indexOf('peaceful') >= 0); });
     if (!g40) { ok40(true, 'L40.S6 SKIP sin grupo no Peaceful'); return; }
     plant(0, 'xT', idxOfId(g40.id), 1);
-    R40.currentPid = 0;
+    R40.currentPid = 0; R40.phase = 'main';
+    R40.players[0].illumTokens = Math.max(1, R40.players[0].illumTokens | 0);
     var xan40 = idx40('xanadu'); hand22(0, xan40);
-    E.playPlot(0, xan40, 'xT', null);
-    ok40(findN40('xT').xanaduLoyal === true, 'L40.S6a Xanadu marca lealtad eterna en tu grupo');
-    ok40(logHas40(/sera leal para siempre/), 'L40.S6b log de Xanadu');
+    E.playResource(0, xan40, null);
+    ok40(R40.players[0].resources.some(function (r40) { return r40.cardId === xan40; }), 'L40.S6a Xanadu entra como Resource en juego');
+    ok40(logHas40(/Xanadu/), 'L40.S6b log de Xanadu');
     plant(1, 'xR', idxOfId(g40.id), 1);
-    var m40 = tMsg40(function () { var ix2 = idx40('xanadu'); hand22(0, ix2); E.playPlot(0, ix2, 'xR', null); });
-    ok40(/elige uno de TUS grupos/.test(m40 || ''), 'L40.S6c no puedes marcar un grupo rival');
     if (readyToAttack(1) == null) { ok40(true, 'L40.S6 SKIP sin turno de ataque'); return; }
     plant(1, 'xA', idxOfId(g40.id), 2);
     findN40('xA').powerOverride = 15;

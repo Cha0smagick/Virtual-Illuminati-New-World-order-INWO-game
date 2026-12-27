@@ -112,6 +112,15 @@ for (const r of parsedArr) {
   offType[norm(r.name.split('(')[0])] = t; // strip "(Limited)" style suffixes
 }
 
+// ---- Correcciones de datos verificadas contra la lista oficial y el escaneo ----
+// 1) La lista ASCII de SJG trae la entrada de Xanadu corrupta ("Xanadu BOXES"), asi
+//    que el mapa oficial no la resuelve y el generador caia al fallback de carpeta
+//    (Plots/ -> plot). El escaneo y la lista oficial dicen Resource (carta "Unique").
+// 2) Dos titulos del escaneo no coincidian con el nombre del fichero/manifest.
+//    Se corrigen solo para mostrar; el id interno no cambia.
+const TYPE_OVERRIDE = { xanadu: 'Res.' };
+const NAME_FIX = { imposter: 'Impostor', ecoguerillas: 'Eco-Guerrillas' };
+
 // ---- Verified stats (CMU Ralph game log cross-check) ----
 const V = {
   'A.M.A.': [3,4,['peaceful','conservative','science']],
@@ -208,10 +217,11 @@ const ILL = {
   },
   'Gnomes of Zurich': {
     p:9, r:null,
-    e:{kind:'illu_special',code:'gnomes',plotHandLimit:6,
-       bonus:{targetAlign:'corporate',targetAttr:'bank',control:4}},
+    e:{kind:'illu_special',code:'gnomes',plotHandLimit:6},
     g:{type:'basic',double:{align:'corporate',attr:'bank',powerAtLeast:4}},
-    t:'You may hold 6 Plot cards in your hand, rather than the usual 5. You have a +4 on any attempt to control Corporate groups or Banks. GOAL: Any Corporate group or Bank with a Power of 4 or more counts double toward your total number of groups controlled.'
+    /* UNLIMITED (Card Changes 1995): "ZURICH has lost its bonus to control
+       Corporate groups." El +4 a controlar Corporate/Banks era Limited. */
+    t:'You may hold 6 Plot cards in your hand, rather than the usual 5. GOAL: Any Corporate group or Bank with a Power of 4 or more counts double toward your total number of groups controlled.'
   },
   'Servants of Cthulhu': {
     p:9, r:null,
@@ -863,64 +873,88 @@ const BOIL = ' This card may be played at any time. This card does not benefit g
  * 5) SIN COSTE IMPRESO y "may be played at any time" literal: por eso las 11 van
  *    a la lista `instant` del motor (pueden jugarse fuera de turno) y su `case`
  *    no cobra nada. No es un descuido: no hay nada que cobrar. */
+/* UNLIMITED (Card Changes, 6-may-1995): la familia "Reload" cambio de las once
+   cartas Limited ("una ficha a TODOS tus grupos X") a la version Unlimited: cuesta
+   una accion del Illuminati y solo puede beneficiar a UN grupo X, o a dos o mas
+   cuyo Poder ACTUAL sume 5 o menos; nunca a un grupo que ya tenga ficha ni a uno
+   al que se le impida recibirla. Full Moon es la excepcion: "still benefits any
+   number of cards" (y mantiene "whether it has one or not"), pero tambien cuesta
+   la accion del Illuminati. Se aplica el texto Unlimited porque el canon elegido
+   es Unlimited/Factory Set (los escaneos siguen siendo Limited). */
+const UNL_RELOAD = function (label) {
+  return 'Place an Action token on any one ' + label + ' group, or on two or more ' + label +
+    ' groups whose current Power adds up to 5 or less. This card may not benefit a group that already has any tokens, or a group which is suffering from any effect that prevents it from getting Action tokens. This card may be played at any time. It requires an action from your Illuminati. Requires Illuminati Action';
+};
 const TOKEN_FX = {
   'bank merger': {
     kind: 'token_gift',
-    /* "each of your Bank groups" — ATRIBUTO, no ideologia (§23). */
+    /* "any one Bank group..." - ATRIBUTO, no ideologia (§23). */
     giftAttr: 'bank',
-    t: 'Place an Action token on each of your Bank groups, even those which already have an Action token.' + BOIL
+    unlimitedReload: true,
+    t: UNL_RELOAD('Bank')
   },
   'dollars for decency': {
     kind: 'token_gift',
     giftAlign: 'straight',
-    t: 'Place an Action token on each of your Straight groups which does not already have one.' + BOIL
+    unlimitedReload: true,
+    t: UNL_RELOAD('Straight')
   },
   'flower power': {
     kind: 'token_gift',
     giftAlign: 'peaceful',
-    t: 'Place an Action token on each of your Peaceful groups which does not already have one.' + BOIL
+    unlimitedReload: true,
+    t: UNL_RELOAD('Peaceful')
   },
   'freaking the mundanes': {
     kind: 'token_gift',
     giftAlign: 'weird',
-    t: 'Place an Action token on each of your Weird groups which does not already have one.' + BOIL
+    unlimitedReload: true,
+    t: UNL_RELOAD('Weird')
   },
   'full moon': {
     kind: 'token_gift',
-    /* La segunda mitad ("and any other Fanatic group in play") NO se implementa:
-       ver interpretacion 3 del comentario de la familia. */
+    /* Exception Unlimited: any number of Fanatic groups. La segunda mitad
+       ("and any other Fanatic group in play") sigue declarada como laguna. */
     giftAlign: 'fanatic',
-    t: 'Place an Action token on each of your Fanatic groups, whether it has one or not, and any other Fanatic group in play that you want to benefit!' + BOIL
+    unlimitedReload: true,
+    reloadAny: true,
+    t: 'Place an Action token on each of your Fanatic groups, whether it has one or not, and any other Fanatic group in play that you want to benefit! This card may be played at any time. It requires an action from your Illuminati. Requires Illuminati Action'
   },
   'gang war': {
     kind: 'token_gift',
     giftAlign: 'criminal',
-    t: 'Place an Action token on each of your Criminal groups which does not already have one.' + BOIL
+    unlimitedReload: true,
+    t: UNL_RELOAD('Criminal')
   },
   'new federal budget': {
     kind: 'token_gift',
     giftAlign: 'government',
-    t: 'Place an Action token on each of your Government groups which does not already have one.' + BOIL
+    unlimitedReload: true,
+    t: UNL_RELOAD('Government')
   },
   'pledge drive': {
     kind: 'token_gift',
     giftAlign: 'liberal',
-    t: 'Place an Action token on each of your Liberal groups which does not already have one.' + BOIL
+    unlimitedReload: true,
+    t: UNL_RELOAD('Liberal')
   },
   'red scare': {
     kind: 'token_gift',
     giftAlign: 'conservative',
-    t: 'Place an Action token on each of your Conservative groups which does not already have one.' + BOIL
+    unlimitedReload: true,
+    t: UNL_RELOAD('Conservative')
   },
   'reload': {
     kind: 'token_gift',
     giftAlign: 'violent',
-    t: 'Place an Action token on each of your Violent groups which does not already have one.' + BOIL
+    unlimitedReload: true,
+    t: UNL_RELOAD('Violent')
   },
   'tax breaks': {
     kind: 'token_gift',
     giftAlign: 'corporate',
-    t: 'Place an Action token on each of your Corporate groups which does not already have one.' + BOIL
+    unlimitedReload: true,
+    t: UNL_RELOAD('Corporate')
   }
 };
 const TOKEN_FXN = {}; for (const k in TOKEN_FX) { TOKEN_FXN[norm(k)] = TOKEN_FX[k]; }
@@ -4379,8 +4413,8 @@ const cards = [], seenIll = {};
 for (const m of manifest) {
   const mkey = norm(m.name);
   const key = mkey.replace(/12$/, '').replace(/[12]$/, ''); // strip version suffix for lookups
-  let rec = { id: mkey, name: m.name, img: m.file };
-  const off = offType[key];
+  let rec = { id: mkey, name: NAME_FIX[mkey] || m.name, img: m.file };
+  const off = offType[key] || TYPE_OVERRIDE[key];
   const ocrText = ocrFor(m.name, mkey);
   if (ocrText) {
     rec.ocrText = String(ocrText).trim();
@@ -4480,6 +4514,17 @@ for (const m of manifest) {
   if (dup) { rec.id = mkey+'-b'; }
   cards.push(rec);
 }
+// Guard: una regresion de datos que ya se pago una vez no se vuelve a pagar en silencio.
+(function assertDataInvariants(){
+  const by = {};
+  for (const c of cards) by[c.id] = c;
+  if (cards.length !== 421) throw new Error('gen_cards: se esperaban 421 cartas, hay ' + cards.length);
+  if (!by.xanadu || by.xanadu.type !== 'resource') throw new Error('gen_cards: Xanadu debe ser resource (lista oficial + escaneo)');
+  if (!by.imposter || by.imposter.name !== 'Impostor') throw new Error('gen_cards: la carta imposter debe llamarse Impostor');
+  if (!by.ecoguerillas || by.ecoguerillas.name !== 'Eco-Guerrillas') throw new Error('gen_cards: la carta ecoguerillas debe llamarse Eco-Guerrillas');
+  const seen = {};
+  for (const c of cards) { if (seen[c.id]) throw new Error('gen_cards: id duplicado ' + c.id); seen[c.id] = 1; }
+})();
 const byName = {}; for (const c of cards) byName[c.id] = c;
 const out = '// AUTO-GENERATED by gen_cards.js (Sisyphus). 421 physical PNGs -> logical cards.\n'+
   '// Stats verified where possible; estimated:true otherwise. Do not hand-edit.\n'+
