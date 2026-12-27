@@ -16,6 +16,29 @@ function cardOf(ix) {
    ~40KB frente a ~1MB del PNG 818x1111. El zoom/peek usa la misma miniatura:
    a 330px de ancho se ve igual de nitida. */
 function thumbSrc(c) { return '../thumbs/' + String(c.img || '').replace(/\.png$/i, '.jpg'); }
+function $_(id) { return document.getElementById(id); }
+var ICONS = {
+  draw: '<rect x="4" y="3" width="12" height="16" rx="2"/><path d="M8 8h4M8 12h4"/>',
+  group: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.2"/><path d="M16 14c2.5.3 5 1.8 5 4.5"/>',
+  takeover: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><rect x="4" y="19" width="16" height="2" rx="1"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
+  destroy: '<circle cx="12" cy="12" r="9"/><path d="M8 8l8 8M16 8l-8 8"/>',
+  move: '<path d="M4 12h16M14 6l6 6-6 6"/>',
+  resource: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
+  star: '<path d="M12 3l2.6 5.6 6.1.8-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.4l6.1-.8z"/>',
+  end: '<path d="M7 4l12 8-12 8z"/>',
+  sort: '<path d="M4 6h16M4 12h10M4 18h6"/>',
+  type: '<path d="M3 12l9-9h8v8l-9 9z"/><circle cx="16" cy="8" r="1.4"/>',
+  bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  cancel: '<path d="M6 6l12 12M18 6L6 18"/>',
+  wait: '<path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  hand: '<rect x="3" y="5" width="10" height="14" rx="2"/><rect x="8" y="3" width="10" height="14" rx="2"/>'
+};
+function ico(name, cls) {
+  var d = ICONS[name] || ICONS.target;
+  return '<svg class="ico' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + d + '</svg>';
+}
 function imgTag(c, cls) { return '<img class="' + cls + '" src="' + thumbSrc(c) + '" alt="' + esc(c.name) + '" data-cix="' + (typeof c.idx === 'number' ? c.idx : esc(c.id)) + '">'; }
 var TAGLINES = {
   adepts: 'Conserva intentos fallidos sobre cartas en tu mano',
@@ -1247,23 +1270,23 @@ function buildBtns(st, myMain) {
     var me = st.players[st.currentPid];
     b.push('<span class="bgrp"><b class="lbl">1 · ROBAR</b>');
     b.push('<button data-act="drawplot" class="' + (me.drewPlot ? '' : 'pulse') + '"' +
-      (me.drewPlot ? ' disabled title="Ya robaste tu Plot de este turno"' : ' title="PASO 1 - Roba tu carta de Plot"') + '>🎴 Robar PLOT</button>');
+      (me.drewPlot ? ' disabled title="Ya robaste tu Plot de este turno"' : ' title="PASO 1 - Roba tu carta de Plot"') + '>' + ico('draw') + ' Robar PLOT</button>');
     b.push('<button data-act="drawgroup"' +
-      (me.drewGroup ? ' disabled title="Ya robaste tu Grupo de este turno"' : ' title="PASO 2 - Roba tu carta de Grupo"') + '>🃏 Robar GRUPO</button>');
+      (me.drewGroup ? ' disabled title="Ya robaste tu Grupo de este turno"' : ' title="PASO 2 - Roba tu carta de Grupo"') + '>' + ico('group') + ' Robar GRUPO</button>');
     b.push('</span><span class="bgrp"><b class="lbl">2 · COLOCAR GRATIS</b>');
     b.push('<button data-act="takeover" class="' + (me.autoUsed ? '' : 'pulse big') + '"' +
-      (me.autoUsed ? ' disabled title="Ya usaste el takeover automatico de este turno"' : ' title="PASO CLAVE - coloca un grupo o recurso de tu mano en tu estructura, gratis y sin dados"') + '>' + takeIco(me.idx) + ' Takeover</button>');
+      (me.autoUsed ? ' disabled title="Ya usaste el takeover automatico de este turno"' : ' title="PASO CLAVE - coloca un grupo o recurso de tu mano en tu estructura, gratis y sin dados"') + '>' + ico('takeover') + ' Takeover</button>');
     b.push('</span>');
     b.push('<span class="bgrp"><b class="lbl">3 · ACCIONES (gastan ●)</b>');
-    b.push('<button data-act="attackctl" title="ROBAR un grupo enemigo para ti con todos sus titeres: atacante cian, objetivo rojo, luego RESOLVER">⚔ CONTROLAR</button>');
-    b.push('<button data-act="attackdst" title="ELIMINAR un grupo enemigo para siempre: sus titeres vuelven a la mano del dueno">☠ DESTRUIR</button>');
-    b.push('<button data-act="move" title="Mueve un grupo tuyo a otra flecha de tu estructura (cuesta su token)">🔀 Mover</button>');
-    b.push('<button data-act="resource" title="Coloca una carta RECURSO junto a tu Illuminati (1 estrella, max 1 por turno)">📦 Recurso</button>');
+    b.push('<button data-act="attackctl" title="ROBAR un grupo enemigo para ti con todos sus titeres: atacante cian, objetivo rojo, luego RESOLVER">' + ico('target') + ' CONTROLAR</button>');
+    b.push('<button data-act="attackdst" title="ELIMINAR un grupo enemigo para siempre: sus titeres vuelven a la mano del dueno">' + ico('destroy') + ' DESTRUIR</button>');
+    b.push('<button data-act="move" title="Mueve un grupo tuyo a otra flecha de tu estructura (cuesta su token)">' + ico('move') + ' Mover</button>');
+    b.push('<button data-act="resource" title="Coloca una carta RECURSO junto a tu Illuminati (1 estrella, max 1 por turno)">' + ico('resource') + ' Recurso</button>');
     b.push('</span>');
     if (me.illumTokens > 0) {
       b.push('<span class="bgrp"><b class="lbl">4 · EXTRAS (★)</b>');
-      b.push('<button data-act="exchange" title="Gasta 1 estrella Illuminati: roba 1 Plot extra">★→Plot</button>');
-      b.push('<button data-act="extra" title="Gasta 1 estrella: roba 1 Grupo extra (1 por turno)">★→Grupo</button>');
+      b.push('<button data-act="exchange" title="Gasta 1 estrella Illuminati: roba 1 Plot extra">' + ico('star') + '→Plot</button>');
+      b.push('<button data-act="extra" title="Gasta 1 estrella: roba 1 Grupo extra (1 por turno)">' + ico('star') + '→Grupo</button>');
       b.push('</span>');
     }
     /* P1-072 (M4 del plan_mano_mtga.md) — la barra de la mano es MINIMALISTA:
@@ -1274,8 +1297,8 @@ function buildBtns(st, myMain) {
        *     que su topologia no dependa del contenido; un contador dentro de la fila
        *     haria que cada carta robada o jugada re-acomodara la fila entera. La columna
        *     de #actionBtns es de ancho fijo, asi que ahi el cambio no mueve una pixel. */
-    var hs = [['table', '🗂', 'Tablero'], ['type', '🔤', 'Tipo'], ['power', '⚡', 'Poder']];
-    b.push('<span class="bgrp hsortbar"><b class="lbl">🗂 MANO <span class="rowcount">🂠 <b>' +
+    var hs = [['table', ico('hand'), 'Tablero'], ['type', ico('type'), 'Tipo'], ['power', ico('bolt'), 'Poder']];
+    b.push('<span class="bgrp hsortbar"><b class="lbl">' + ico('hand') + ' MANO <span class="rowcount">' +
       (me.hand ? me.hand.length : 0) + '</b></span></b>' +
       hs.map(function (o) {
         return '<button data-act="hsort" data-v="' + o[0] + '" title="Ordenar la mano por ' + o[2] +
@@ -1283,11 +1306,11 @@ function buildBtns(st, myMain) {
           (handSort === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
       }).join('') +
       '</span>');
-    b.push('<button data-act="endturn" class="primary endturn' + (me.autoUsed ? '' : ' pulse') + '" title="PASO FINAL - termina tu turno y pasa al siguiente jugador">5 · Terminar turno ▶</button>');
+    b.push('<button data-act="endturn" class="primary endturn' + (me.autoUsed ? '' : ' pulse') + '" title="PASO FINAL - termina tu turno y pasa al siguiente jugador">5 · Terminar turno ' + ico('end') + '</button>');
   } else {
-    b.push('<div class="aiwait">⏳ <b>TURNO DE LA IA...</b> esta tramando. Observa el registro</div>');
+    b.push('<div class="aiwait">' + ico('wait') + ' <b>TURNO DE LA IA...</b> esta tramando. Observa el registro</div>');
   }
-  if (sel.mode) b.push('<button data-act="cancel" class="danger" title="Cancela la seleccion actual">✕ Cancelar</button>');
+  if (sel.mode) b.push('<button data-act="cancel" class="danger" title="Cancela la seleccion actual">' + ico('cancel') + ' Cancelar</button>');
   $('actionBtns').innerHTML = b.join('');
 }
 

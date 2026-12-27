@@ -114,9 +114,30 @@
 "\u2694 COMENZAR PARTIDA \u25B6":{en:"\u2694 START GAME \u25B6"},
   "⟳ NUEVO JUEGO":{en:"⟳ NEW GAME"}
   };
+  D["CONTROLAR"] = { en: "CONTROL" };
+  D["DESTRUIR"] = { en: "DESTROY" };
+  D["Mover"] = { en: "Move" };
+  D["Recurso"] = { en: "Resource" };
+  D["5 · Terminar turno"] = { en: "5 · End turn" };
+  D["→Grupo"] = { en: "→Group" };
+  D["→Plot"] = { en: "→Plot" };
   var REV = {};
+  /* Iconos/pictogramas que puede llevar una etiqueta (emoji, ★, →, etc.). Se
+     ignoran solo para BUSCAR la traduccion: asi una etiqueta con <svg> y texto
+     sin emoji sigue encontrando su entrada del diccionario. */
+  function stripIco(t) {
+    return String(t)
+      .replace(/[\u2190-\u21FF\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]/g, ' ')
+      .replace(/[\uD83C-\uD83E][\uDC00-\uDFFF]/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+  }
+  var REV_NORM = {};
   function build() {
-    for (var es in D) REV[es] = D[es].en;
+    for (var es in D) {
+      REV[es] = D[es].en;
+      var nk = stripIco(es);
+      if (nk && !REV_NORM[nk]) REV_NORM[nk] = D[es].en;
+    }
   }
   var lang = localStorage.getItem('inwo_lang') || 'en';
 
@@ -307,6 +328,8 @@
     if (!text) return text;
     if (lang === 'en') {
       if (REV[text]) return REV[text];
+      var nk = stripIco(text);
+      if (nk && REV_NORM[nk]) return stripIco(REV_NORM[nk]);
       for (var ri = 0; ri < LOG_RULES.length; ri++) {
         var rm = LOG_RULES[ri][0].exec(text);
         if (rm) return LOG_RULES[ri][1](rm);
@@ -315,7 +338,7 @@
       if (m) return '\u26a1 Power ' + m[1];
       return text;
     }
-    for (var es in D) if (D[es].en === text) return es;
+    for (var es in D) if (D[es].en === text || stripIco(D[es].en) === stripIco(text)) return es;
     var m2 = /^\u26a1 Power (\d+)$/.exec(text);
     if (m2) return '\u26a1 Poder ' + m2[1];
     return text;
@@ -326,8 +349,22 @@
     for (var i = 0; i < els.length; i++) {
       var el = els[i], t = el.childNodes && el.textContent ? el.textContent.trim() : '';
       if (!t || t.length > 220) continue;
-      var n = tr(t);
-      if (n !== t) el.textContent = n;
+      /* Si el elemento contiene hijos (p. ej. un <svg class="ico">), traducir SOLO
+         los nodos de texto: un textContent = n borraria los iconos. */
+      var hasEl = false;
+      for (var cc = el.firstChild; cc; cc = cc.nextSibling) if (cc.nodeType === 1) { hasEl = true; break; }
+      if (!hasEl) {
+        var n = tr(t);
+        if (n !== t) el.textContent = n;
+      } else {
+        for (var tn = el.firstChild; tn; tn = tn.nextSibling) {
+          if (tn.nodeType !== 3) continue;
+          var raw = tn.nodeValue, tt = String(raw).trim();
+          if (!tt) continue;
+          var nn = tr(tt);
+          if (nn !== tt) tn.nodeValue = raw.replace(tt, nn);
+        }
+      }
     }
   }
   function setLang(l) {

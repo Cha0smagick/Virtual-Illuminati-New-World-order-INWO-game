@@ -36,7 +36,9 @@ function fresh(a, b) {
   var r = E._raw();
   var KINDS = ['plot_negate_prev', 'plot_negate_computer', 'plot_negate_steal', 'stealing_the_plans', 'embezzlement',
     'takeover_return', 'dup_payoff', 'bodyguard', 'talisman', 'bribery', 'computervirus', 'murphyslaw', 'timewarp',
-    'mistakenidentity', 'mothersmarch', 'fnord', 'readmylips', 'deathmask', 'backlash', 'coverup_react'];
+    'mistakenidentity', 'mothersmarch', 'fnord', 'readmylips', 'deathmask', 'backlash', 'coverup_react',
+    'second_bullet', 'unlucky13', 'seizethetime', 'senateinvestigatingcommittee', 'peek_block', 'feud_pick',
+    'declared_noop', 'counter_spell', 'counterspell'];
   var bad = function (ix) { var e = ix != null && C.cards[ix] ? C.cards[ix].effect : null; return !!(e && KINDS.indexOf(e.kind) >= 0); };
   r.plotDeck = r.plotDeck.filter(function (ix) { return !bad(ix); });
   r.players.forEach(function (p) { p.hand = p.hand.filter(function (ix) { return !bad(ix); }); });

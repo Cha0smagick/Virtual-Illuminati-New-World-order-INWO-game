@@ -1101,3 +1101,10 @@ button { border-radius: 8px; }
 @media (max-width: 1024px) {
   .turnsteps { display: none; }
 }
+
+/* Fase 2: iconos SVG propios */
+.ico {
+  width: 1.05em; height: 1.05em; vertical-align: -0.16em; margin-right: 3px;
+  fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+  flex: 0 0 auto;
+}
