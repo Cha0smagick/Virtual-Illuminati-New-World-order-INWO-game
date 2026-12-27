@@ -413,8 +413,8 @@ const PLOT_FX = {
   'rainoffrogs': { kind:'disaster', target:'place', instant:true, destroyMargin:6,
     addPerRivalNamed:['froggod'], per:4, power:[{ value:10 }],
     t:'*Disaster!* This is as an Instant Attack to Destroy any Place. It does not require an action. Its Power is 10, plus 4 for each Frog God the target player has in play. If the attack succeeds, the target is *Devastated*. If the die roll succeeds by more than 6, the target is destroyed.' },
-  'theoregoncrud': { kind:'disaster', target:'place', rejectAttr:'huge', instant:true, destroyMargin:5, power:[{ value:10 }],
-    t:'*Disaster!* This is an Instant Attack to Destroy any Place that is not *Huge*. It does not require an action. Its Power is 10. If the attack succeeds, the target is *Devastated*. If the die roll succeeds by more than 5, the target is destroyed!' },
+  'theoregoncrud': { kind:'disaster', target:'place', rejectAttr:'huge', instant:true, destroyMargin:10, power:[{ value:24 }],
+    t:'*Disaster!* This is an Instant Attack to Destroy any Place that is not *Huge*. It does not require an action. Its Power is 24. If the attack succeeds, the target is *Devastated*. If the die roll succeeds by more than 10, the target is destroyed!' },
   'tidalwave': { kind:'disaster', target:'place', requireAttr:'coastal', instant:true, destroyMargin:10,
     power:[{ ifAttr:'huge', value:20 }, { value:24 }],
     t:'*Disaster!* This is an Instant Attack to Destroy any *Coastal* Place. It does not require an action. Its Power is 20 against a *Huge* Place, 24 against any other Place. If the attack succeeds, the target is *Devastated*. If the die roll succeeds by more than 10, the target is destroyed!' },
@@ -2878,7 +2878,7 @@ const L32_FX = {
   },
   'Weather Satellite': {
     kind: 'disaster_mod',
-    t: 'Real weather satellites dont just report the weather. They change it. You may increase by 8, or decrease by 4, the power of any Hurricane, Tidal Wave, or Tornado. You may increase by 4, or decrease by 2, the power of any other Attack to Destroy (including Disasters) against any Place except Space ones. The Satellite gets two Action tokens, but may not use them in the same attack.'
+    t: 'Real weather satellites dont just report the weather. They change it. You may increase by 10, or decrease by 4, the power of any Hurricane, Rain of Frogs, or Tornado. You may increase by 4, or decrease by 2, the power of any other Attack to Destroy (including Disasters) against any Place except Space ones. The Satellite gets two Action tokens, but may not use them in the same attack.'
   }
 };
 const L32_FXN = {};
@@ -2985,7 +2985,7 @@ for (const k34 in L34_FX) { L34_FXN[norm(k34)] = L34_FX[k34]; }
 const L35_FX = {
   'Clipper Chip': {
     kind: 'clipper_chip',
-    t: "All Government groups in your Power Structure gain the ability to listen in on phone conversations worldwide. Only for legitimate law enforcement, of course. Increase the Power of all your Government groups by 2. You are also totally immune to the Phone Phreaks. If you ever have no Government groups, you must discard this Resource."
+    t: "All Government groups in your Power Structure gain the ability to listen in on phone conversations worldwide. Only for legitimate law enforcement, of course. Increase the Power of all your Government groups by 2. You are also totally immune to the Phone Phreaks. If you ever have no Government groups, you must discard this Resource. No player may have more than one Clipper Chip in play at a time."
   },
   'Midas Mill': {
     kind: 'midas_mill',
@@ -3132,7 +3132,7 @@ for (const k38 in L38_FX) { L38_FXN[norm(k38)] = L38_FX[k38]; }
 const L39_FX = {
   'Eliza': {
     kind: 'eliza_link',
-    t: "Eliza can be linked to any Computer group, or to the Network. That group may take an extra action each turn! But if that extra action ever results in a roll of 11 or 12, Eliza has crashed. Discard this card and expose all your hidden Plot cards. Gadget"
+    t: "Eliza can be linked to any Computer group, or to the Network. That group may take an extra action each turn! But if that extra action ever results in a roll of 11 or 12, Eliza has crashed. Discard this card and expose all your hidden Plot cards. No group may have more than one Eliza. Gadget"
   },
   'Unmasked!': {
     kind: 'unmasked_illum',

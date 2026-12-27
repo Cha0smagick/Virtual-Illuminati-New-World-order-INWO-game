@@ -222,6 +222,65 @@ function parentOf(root, uid, par) {
     'limite: no se auto-descarta la primera de la mano cuando hay eleccion');
 })();
 
+/* ---------- 8. deltas Unlimited (canon = Unlimited / Factory Set) ---------- */
+(function () {
+  /* 8.1 The Oregon Crud: Poder 24, destruye si la tirada supera por mas de 10. */
+  var oc = idxOf('theoregoncrud');
+  var ecc = C.cards[oc];
+  ok(ecc && ecc.effect && ecc.effect.power && ecc.effect.power[0].value === 24,
+    'Unlimited: Oregon Crud Poder 24 -> ' + JSON.stringify(ecc && ecc.effect && ecc.effect.power));
+  ok(ecc && ecc.effect && ecc.effect.destroyMargin === 10, 'Unlimited: Oregon Crud destruye con margen > 10 -> ' + (ecc && ecc.effect && ecc.effect.destroyMargin));
+  ok(ecc && /Power is 24/.test(ecc.text || '') && /more than 10/.test(ecc.text || ''), 'Unlimited: texto impreso del Oregon Crud actualizado (P 24 / > 10)');
+  /* 8.2 Weather Satellite: primera frase Unlimited (+10/-4 Hurricane, Rain of Frogs, Tornado). */
+  var ws = C.cards[idxOf('weathersatellite')];
+  ok(ws && /increase by 10, or decrease by 4/.test(ws.text || '') && /Rain of Frogs/.test(ws.text || ''),
+    'Unlimited: texto del Weather Satellite (+10/-4, Rain of Frogs)');
+
+  /* 8.3 Eliza: "No group may have more than one Eliza." */
+  var S82 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  var p82 = S82.currentPid;
+  bothPlayed();
+  var compIdx = -1;
+  for (var i82 = 0; i82 < C.cards.length; i82++) {
+    var cc82 = C.cards[i82];
+    if (cc82.type === 'group' && (cc82.attributes || []).indexOf('computer') >= 0) { compIdx = i82; break; }
+  }
+  plant(p82, 'cgEliza', compIdx, 0);
+  var elizaIx = idxOf('eliza');
+  var raw82 = E._raw();
+  raw82.players[p82].illumTokens = 2;
+  raw82.players[p82].usedResourceThisTurn = false;
+  giveHand(p82, elizaIx);
+  var elizaErr1 = null;
+  try { E.playResource(p82, elizaIx, 'cgEliza'); } catch (e82) { elizaErr1 = e82.message; }
+  ok(!elizaErr1, 'Unlimited: primera Eliza se enlaza -> ' + (elizaErr1 || 'OK'));
+  raw82 = E._raw();
+  raw82.players[p82].illumTokens = 2;
+  raw82.players[p82].usedResourceThisTurn = false;
+  giveHand(p82, elizaIx);
+  throws(function () { E.playResource(p82, elizaIx, 'cgEliza'); }, /more than one Eliza/,
+    'Unlimited: segunda Eliza en el MISMO grupo se rechaza');
+
+  /* 8.4 Clipper Chip: "No player may have more than one Clipper Chip in play at a time." */
+  var S83 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  var p83 = S83.currentPid;
+  bothPlayed();
+  var clIx = idxOf('clipperchip');
+  var raw83 = E._raw();
+  raw83.players[p83].illumTokens = 2;
+  raw83.players[p83].usedResourceThisTurn = false;
+  giveHand(p83, clIx);
+  var clErr1 = null;
+  try { E.playResource(p83, clIx, null); } catch (e83) { clErr1 = e83.message; }
+  ok(!clErr1, 'Unlimited: primer Clipper Chip se coloca -> ' + (clErr1 || 'OK'));
+  raw83 = E._raw();
+  raw83.players[p83].illumTokens = 2;
+  raw83.players[p83].usedResourceThisTurn = false;
+  giveHand(p83, clIx);
+  throws(function () { E.playResource(p83, clIx, null); }, /more than one Clipper Chip/,
+    'Unlimited: segundo Clipper Chip del mismo jugador se rechaza');
+})();
+
 if (fails) console.log('FASE 1 RULES FAILED (' + fails + ' de ' + total + ')');
 else console.log('FASE 1 RULES PASSED (' + total + ' aserciones)');
 process.exitCode = fails ? 1 : 0;

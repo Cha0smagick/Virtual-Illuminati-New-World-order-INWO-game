@@ -2489,7 +2489,7 @@ var KIND_ES = {
   weird_refuel: 'Descarta una Plot y recarga la accion de un grupo que ya actuo',
   market_strip: 'Quita las fichas de un grupo Corporate y de los Banks',
   extra_takeover: 'Segundo takeover automatico; tu turno termina',
-  disaster_mod: 'Dos fichas; modifica ataques a Destroy contra Places',
+  disaster_mod: 'Dos fichas; +10/-4 a Hurricane, Rain of Frogs o Tornado; +4/-2 a otros ataques a Destroy contra Places',
   plot_cache: 'Esconde una Plot bajo el grupo (Texas)',
   stay_dead: 'Un grupo destruido ya no puede revivir',
   counterspell: 'Destruye un Resource Magic durante un ataque',

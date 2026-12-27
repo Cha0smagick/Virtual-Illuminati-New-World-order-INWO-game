@@ -12,6 +12,15 @@ pero las REGLAS que manda el motor son las de la errata oficial
 | 11 "Reload": Bank Merger, Dollars for Decency, Flower Power, Freaking the Mundanes, Gang War, New Federal Budget, Pledge Drive, Red Scare, Reload!, Tax Breaks | Cuesta 1 accion del Illuminati; solo UN grupo X **o** dos o mas cuyo Poder ACTUAL sume <=5; no puede beneficiar a un grupo que ya tenga ficha ni a uno al que se le impida recibirla | `gen_cards.js` TOKEN_FX: `unlimitedReload:true` + texto Unlimited; `engine.js` `case 'token_gift'`: coste, pool elegible, seleccion determinista (maximo numero con suma <=5; si no, el de mayor Poder), pago despues de validar. `Full Moon` (reloadAny): cualquier numero de Fanaticos, cuesta igualmente la accion |
 | Gnomes of Zurich | Pierde el +4 a controlar Corporate/Banks | `gen_cards.js` ILLN gnomes sin `bonus`; textos UI (`ui.js` ILLUDOC/tl/gloss) actualizados; test P1-009 #8 ahora afirma que NO hay +4 |
 
+## Aplicado tras Fase 3 (lote A, 2026-12-27)
+
+| Cartas | Cambio Unlimited | Implementacion |
+|---|---|---|
+| The Oregon Crud | Poder 24; destruye si la tirada supera por > 10 | `gen_cards.js` (`power 24`, `destroyMargin 10`) + texto; regenerado `cards.js`; 3 aserciones en `test_fase1_rules.js` (S8) |
+| Weather Satellite | +10/-4 a Hurricane, Rain of Frogs o Tornado | TEXTO actualizado en `gen_cards.js`. LIMITACION DECLARADA: el motor solo modifica `S.attack` (ataques declarados); Hurricane/Rain of Frogs/Tornado son Instant Attacks (`pendingAttack`) y no pasan por `E.weatherMod`, asi que el +10/-4 no esta cableado (el +4/-2 a otros ataques a Destroy contra Places si) |
+| Eliza | "No group may have more than one Eliza" | `case eliza_link` rechaza segunda Eliza en el mismo anfitrion; texto actualizado; asercion en `test_fase1_rules.js` |
+| Clipper Chip | "No player may have more than one Clipper Chip in play at a time" | `case clipper_chip` rechaza segundo Clipper del mismo jugador; texto actualizado; asercion en `test_fase1_rules.js` |
+
 ## Verificado que ya sigue el texto Unlimited (sin cambio)
 
 - `Shangri-La`: +5 defensa contra ataques (incluye Instant). 
@@ -21,6 +30,7 @@ pero las REGLAS que manda el motor son las de la errata oficial
 
 Lista oficial de cambios de `Card_Changes.html` que afectan a cartas del set:
 
+- (lote A hizo: Oregon Crud, texto de Weather Satellite, Eliza, Clipper Chip)
 - **+10 plots** (`Albino Alligators`, `Benefit Concert`, `The Big Score`, `Cold Fusion`,
   `Harmonica Virgins`, `Infobahn`, `Jihad`, `Just Say No`, `Martial Law`, `Martyrs`,
   `Pulitzer Prize`, `Save the Whales`, `Slush Fund`, `Stock Split`, `Terrorist Nuke`):
@@ -30,7 +40,7 @@ Lista oficial de cambios de `Card_Changes.html` que afectan a cartas del set:
 - `Upheaval!`: solo despues de que TODOS completen su primer turno.
 - `Voodoo Economics`, `Seize the Time!`: textos Unlimited reescritos (limites de uso).
 - `Orbit One`: inmune a Disaster salvo Nuclear Accident y Meteor (local: verificar).
-- `Eliza` y `Clipper Chip`: maximo 1 en juego por jugador.
+- ~~`Eliza` y `Clipper Chip`: maximo 1 en juego por jugador.~~ HECHO (lote A).
 - `The Oregon Crud`: P=24 y destruye si el margen > 10 (local: revisar datos).
 - `Volcano`: P=18 y destruye si el margen > 2 (local: revisar datos).
 - `Weather Satellite`: +10 / -4 (en vez de lo actual).

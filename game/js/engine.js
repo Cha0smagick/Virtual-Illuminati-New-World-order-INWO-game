@@ -3292,6 +3292,8 @@ E.playResource=function(pid,handIdx,linkedToUid){
       break;
     }
     case 'clipper_chip':{
+      if(pl.resources.some(function(rCC){var cCC=rCC.cardId!=null?card(rCC.cardId):null;return cCC&&cCC.effect&&cCC.effect.kind==='clipper_chip';}))
+        throw new Error(c.name+': "No player may have more than one Clipper Chip in play at a time"');
       /* L35 — 379 Clipper Chip: colocacion no-op. Los hooks viven en curPower
          (+2 a tus Government) y beginTurn (descarte si no queda ninguno). La
          inmunidad a Phone Phreaks es vacua: Phone Phreaks no existe en este
@@ -3403,6 +3405,8 @@ E.playResource=function(pid,handIdx,linkedToUid){
       if(!linkedToUid||findOwnerPid(linkedToUid)!==pid)throw new Error(c.name+': enlazala a un grupo tuyo');
       var ndE39=findNode(linkedToUid),tcE39=ndE39?card(ndE39.cardId):null;
       if(!tcE39||!(hasAttr(tcE39,'computer',ndE39)||/network/i.test(tcE39.name||'')))throw new Error(c.name+': el anfitrion debe ser un grupo Computer o The Network');
+      if(pl.resources.some(function(rE39b){var cE39b=rE39b.cardId!=null?card(rE39b.cardId):null;return cE39b&&cE39b.effect&&cE39b.effect.kind==='eliza_link'&&rE39b.linkedTo===linkedToUid;}))
+        throw new Error(c.name+': "No group may have more than one Eliza" — '+tcE39.name+' ya tiene una Eliza');
       log(c.name+': '+tcE39.name+' actuara una vez extra por turno');
       break;
     }
@@ -3769,6 +3773,9 @@ E.weatherMod=function(pid,v){
   if(!tc||tc.subtype!=='place')throw new Error('Weather Satellite: solo modifica ataques contra un Place');
   if(hasAttr(tc,'space',nd))throw new Error('Weather Satellite: "against any Place except Space ones"');
   v=Number(v);
+  /* LIMITACION DECLARADA: el texto Unlimited habla tambien de +10/-4 a Hurricane,
+     Rain of Frogs o Tornado, pero esos son Instant Attacks (pendingAttack) y aqui
+     solo se modifica S.attack (ataque declarado). Ver CARD_EDITION_DELTAS.md. */
   if(v!==4&&v!==-2)throw new Error('Weather Satellite: elige +4 o -2');
   var sat=null;
   for(var q=0;q<pl.resources.length;q++){
