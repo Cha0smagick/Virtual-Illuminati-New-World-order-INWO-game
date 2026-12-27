@@ -114,6 +114,10 @@
 "\u2694 COMENZAR PARTIDA \u25B6":{en:"\u2694 START GAME \u25B6"},
   "⟳ NUEVO JUEGO":{en:"⟳ NEW GAME"}
   };
+  D["Límite de mano de Plots"] = { en: "Plot hand limit" };
+  D["IA: Fácil"] = { en: "AI: Easy" };
+  D["IA: Normal"] = { en: "AI: Normal" };
+  D["IA: Difícil"] = { en: "AI: Hard" };
   D["Reto diario"] = { en: "Daily challenge" };
   D["Reto diario (activo)"] = { en: "Daily challenge (on)" };
   D["CONTROLAR"] = { en: "CONTROL" };
@@ -145,6 +149,7 @@
 
   /* reglas para mensajes del motor (fuente ES -> EN por patrones) */
   var LOG_RULES = [
+    [/^Descartar (\d+) y terminar el turno$/, function (m) { return 'Discard ' + m[1] + ' and end turn'; }],
     [/^Reto diario: semilla (.+)$/, function (m) { return 'Daily challenge: seed ' + m[1]; }],
     [/^(.{1,28}): saco 6 y queda destruida \(cuenta para (.+)\)$/, function (m) { return m[1] + ': rolled 6 and is destroyed (counts for ' + m[2] + ')'; }],
 
