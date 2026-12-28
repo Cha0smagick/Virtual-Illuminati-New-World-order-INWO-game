@@ -9200,6 +9200,10 @@ case 'bulk_power':{
         if(wantD<0)throw new Error(c.name+': el numero de Plot cards a descartar no puede ser negativo');
         var maxD=Math.min(dm.burnMax|0,S.plotDeck.length);
         if(wantD>maxD)throw new Error(c.name+': no puedes descartar mas de '+dm.burnMax+' Plot cards, y ahora mismo tu mazo solo tiene '+S.plotDeck.length);
+        /* 411 Unlimited: "You must spend your Illuminati action" y "No player may use this
+           card more than once a game." Se valida ANTES de quemar (regla de oro del caso). */
+        if(plD.flags.voodooUsed)throw new Error(c.name+': "No player may use this card more than once a game" — '+plD.name+' ya la ha usado');
+        if(plD.illumTokens<1)throw new Error(c.name+': "You must spend your Illuminati action" — no te quedan acciones de tu Illuminati');
         var burnD=topOfDeck(S.plotDeck,wantD);
         if(burnD.length!==wantD)throw new Error(c.name+': tu mazo de Plot cards esta vacio');
         for(var bD=0;bD<burnD.length;bD++){/* las quemadas salen de circulacion, no al descarte */}
@@ -9207,6 +9211,7 @@ case 'bulk_power':{
         log('— '+plD.name+': '+c.name+' saca '+burnD.length+' Plot card(s) de su mazo permanentemente');
         outD.bonus=applyBonusUids(pid,opts.bonusUids,burnD.length,c.name,dm.bonusMaxPerGroup|0||1);
         if(outD.bonus.length)log('— tokens extra de accion en '+outD.bonus.join(', '));
+        plD.illumTokens--; plD.flags.voodooUsed=true;
       }else if(dm.mode==='sellout'){
         /* 388: "pick up to ten Groups and/or Resources from your hand ... You may also
          * discard the top card(s) from your Groups deck, as long as the TOTAL is ten or

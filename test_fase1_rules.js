@@ -420,6 +420,41 @@ function parentOf(root, uid, par) {
   ok(!!oErr3, 'Orbit One: un tercer robo de Plot sigue rechazado');
 })();
 
+/* ---------- 12. Voodoo Economics Unlimited: accion Illuminati + 1 vez por partida ---------- */
+(function () {
+  var ve = idxOf('voodooeconomics');
+  var vc = C.cards[ve];
+  ok(/You must spend your Illuminati action/.test(vc.text || '') && /No player may use this card more than once a game/.test(vc.text || ''),
+    'Unlimited: texto de Voodoo Economics (accion Illuminati + 1 vez por partida)');
+
+  var Sv = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  var pv = Sv.currentPid; bothPlayed();
+  plant(pv, 'gV', 148, 0);
+  giveHand(pv, ve);
+  E._raw().players[pv].illumTokens = 1;
+  var before = E._raw().plotDeck.length;
+  var vErr = null;
+  try { E.playPlot(pv, ve, null, { n: 1, bonusUids: ['gV'] }); } catch (eV) { vErr = eV.message; }
+  ok(!vErr, 'Voodoo Economics se juega con 1 accion Illuminati -> ' + (vErr || 'OK'));
+  ok(E._raw().players[pv].illumTokens === 0, 'Voodoo Economics gasta 1 accion del Illuminati (queda ' + E._raw().players[pv].illumTokens + ')');
+  ok(E._raw().plotDeck.length === before - 1, 'Voodoo Economics quema 1 Plot del mazo (' + before + ' -> ' + E._raw().plotDeck.length + ')');
+
+  giveHand(pv, ve);
+  E._raw().players[pv].illumTokens = 5;
+  throws(function () { E.playPlot(pv, ve, null, { n: 1, bonusUids: ['gV'] }); }, /once a game/,
+    'Voodoo Economics: segunda vez del mismo jugador en la partida se rechaza');
+
+  var Sv0 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  var pv0 = Sv0.currentPid; bothPlayed();
+  plant(pv0, 'gV0', 148, 0);
+  giveHand(pv0, ve);
+  E._raw().players[pv0].illumTokens = 0;
+  var deck0 = E._raw().plotDeck.length;
+  throws(function () { E.playPlot(pv0, ve, null, { n: 1, bonusUids: ['gV0'] }); }, /Illuminati action/,
+    'Voodoo Economics sin accion Illuminati se rechaza');
+  ok(E._raw().plotDeck.length === deck0, 'el rechazo por falta de accion Illuminati no quema ninguna Plot');
+})();
+
 if (fails) console.log('FASE 1 RULES FAILED (' + fails + ' de ' + total + ')');
 else console.log('FASE 1 RULES PASSED (' + total + ' aserciones)');
 process.exitCode = fails ? 1 : 0;

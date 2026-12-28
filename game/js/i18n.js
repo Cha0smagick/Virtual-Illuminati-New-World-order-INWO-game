@@ -151,6 +151,8 @@
 
   /* reglas para mensajes del motor (fuente ES -> EN por patrones) */
   var LOG_RULES = [
+    [/^(.+): tirada (\d+) <= (\d+) Places — robas (\d+) Plot(s?)$/, function (m) { return m[1] + ': roll ' + m[2] + ' <= ' + m[3] + ' Places — you draw ' + m[4] + ' Plot' + m[5]; }],
+    [/^(.+): tirada (\d+) > (\d+) Places — sin botin$/, function (m) { return m[1] + ': roll ' + m[2] + ' > ' + m[3] + ' Places — no loot'; }],
     [/^(.+) no puede ser destruido: la destruccion se anula$/, function (m) { return m[1] + ' cannot be destroyed: the destruction is canceled'; }],
     [/^(.+) no puede ser destruido sin Poder: la destruccion se anula$/, function (m) { return m[1] + ' cannot be destroyed without Power: the destruction is canceled'; }],
     [/^Nephews of God: sacas (\d+) \(6 o menos\) — puedes robar 1 carta extra de cualquiera de tus mazos este turno$/, function (m) { return 'Nephews of God: rolled ' + m[1] + ' (6 or less) — you may draw 1 extra card from either of your decks this turn'; }],

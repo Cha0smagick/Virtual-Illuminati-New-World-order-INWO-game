@@ -53,6 +53,12 @@ pero las REGLAS que manda el motor son las de la errata oficial
 | Orbit One | "Each Science group directly controlled by Orbit One lets you draw one extra Plot card per turn." + "not affected by any Disaster cards except Nuclear Accident and Meteor" | `gen_cards.js` L70 `combo_bonus` con `orbitExtra: true` y `disasterImmune: { except: [nuclearaccident, meteorstrike] }`; `beginTurn` suma 1 robo extra de Plot por hijo Science directo (mismo contador `pentagonExtra` que Pentagon, comprobado con `hasAttr(..., science)` porque Science es ATRIBUTO, no alineacion); texto Unlimited |
 | Moonbase / familia disasterImmune | — (bug de alcance) | `applyPlotInstantAttack` comprobaba `disasterImmune` recorriendo TODA la estructura del dueno (cualquier carta con inmunidad volvia inmunes a todos sus grupos). Ahora se mira SOLO el nodo objetivo. Regresion en test_fase1_rules §11 |
 
+## Aplicado tras Fase 3 (lote E, 2026-12-27)
+
+| Cartas | Cambio Unlimited | Implementacion |
+|---|---|---|
+| Voodoo Economics | Texto Unlimited: "You must spend your Illuminati action... No player may use this card more than once a game... Requires Illuminati Action and Discard" | `gen_cards.js` texto; `case deck_manip` modo burn: valida y gasta 1 accion del Illuminati y marca `flags.voodooUsed` (1 vez por jugador y partida), todo ANTES de quemar; pruebas en test_fase1_rules §12 |
+
 ## Verificado que ya sigue el texto Unlimited (sin cambio)
 
 - `Shangri-La`: +5 defensa contra ataques (incluye Instant). 
