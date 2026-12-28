@@ -1360,10 +1360,13 @@ function buildBtns(st, myMain) {
   if (myMain) {
     var me = st.players[st.currentPid];
     b.push('<span class="bgrp"><b class="lbl">1 · ROBAR</b>');
-    b.push('<button data-act="drawplot" class="' + (me.drewPlot ? '' : 'pulse') + '"' +
-      (me.drewPlot ? ' disabled title="Ya robaste tu Plot de este turno"' : ' title="PASO 1 - Roba tu carta de Plot"') + '>' + ico('draw') + ' Robar PLOT</button>');
+    var extraDraw = !!me.nephewsExtra;
+    var plotBlocked = me.drewPlot && !extraDraw;
+    b.push('<button data-act="drawplot" class="' + (plotBlocked ? '' : 'pulse') + '"' +
+      (plotBlocked ? ' disabled title="Ya robaste tu Plot de este turno"' : ' title="PASO 1 - Roba tu carta de Plot"') + '>' + ico('draw') + ' Robar PLOT' + (me.drewPlot && extraDraw ? ' (extra)' : '') + '</button>');
+    var groupBlocked = me.drewGroup && !extraDraw;
     b.push('<button data-act="drawgroup"' +
-      (me.drewGroup ? ' disabled title="Ya robaste tu Grupo de este turno"' : ' title="PASO 2 - Roba tu carta de Grupo"') + '>' + ico('group') + ' Robar GRUPO</button>');
+      (groupBlocked ? ' disabled title="Ya robaste tu Grupo de este turno"' : ' title="PASO 2 - Roba tu carta de Grupo"') + '>' + ico('group') + ' Robar GRUPO' + (me.drewGroup && extraDraw ? ' (extra)' : '') + '</button>');
     b.push('</span><span class="bgrp"><b class="lbl">2 · COLOCAR GRATIS</b>');
     b.push('<button data-act="takeover" class="' + (me.autoUsed ? '' : 'pulse big') + '"' +
       (me.autoUsed ? ' disabled title="Ya usaste el takeover automatico de este turno"' : ' title="PASO CLAVE - coloca un grupo o recurso de tu mano en tu estructura, gratis y sin dados"') + '>' + ico('takeover') + ' Takeover</button>');
@@ -2472,6 +2475,7 @@ var KIND_ES = {
   power_if_card: 'Poder alternativo segun otra carta en juego',
   punk_ban_aids: 'Veta las ayudas Weird/Liberal al objetivo',
   opec_roll: 'Fija su Poder con 2d6-2 al empezar el turno',
+  nephews: 'Al empezar el turno: 2d6; con 6 o menos, 1 robo extra de cualquiera de tus mazos (Unlimited)',
   comics_zero: 'Baja a 0 la Resistance del objetivo Weird',
   eff_shield: 'Dobla el Poder de los defensores Computer',
   kkk_double: 'Los grupos Violent del ataque doblan su Poder',

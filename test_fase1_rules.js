@@ -281,6 +281,62 @@ function parentOf(root, uid, par) {
     'Unlimited: segundo Clipper Chip del mismo jugador se rechaza');
 })();
 
+/* ---------- 9. deltas Unlimited lote B: China, Video Games, Nephews of God ---------- */
+(function () {
+  /* 9.1 China: -20 a cualquier intento de destruirla (tambien Disaster). */
+  var cnIx = idxOf('china');
+  var cnCard = C.cards[cnIx];
+  ok(cnCard && cnCard.effect && cnCard.effect.destroyPenalty && cnCard.effect.destroyPenalty.value === -20,
+    'Unlimited: China tiene destroyPenalty -20 -> ' + JSON.stringify(cnCard && cnCard.effect && cnCard.effect.destroyPenalty));
+  var S9 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  var p9 = S9.currentPid, q9 = 1 - p9;
+  bothPlayed();
+  plant(q9, 'cnCN', cnIx, 0);
+  plant(p9, 'atkCN', 148, 1);
+  E.declareAttack(p9, 'destroy', { attackerUid: 'atkCN', uid: 'cnCN' });
+  var detCN1 = E.previewStrength();
+  var savedPen = C.cards[cnIx].effect.destroyPenalty;
+  C.cards[cnIx].effect.destroyPenalty = null;
+  var detCN0 = E.previewStrength();
+  C.cards[cnIx].effect.destroyPenalty = savedPen;
+  ok(detCN0.total - detCN1.total === 20,
+    'Unlimited: China resta 20 al atacante (total sin/son ' + detCN0.total + '/' + detCN1.total + ')');
+
+  /* 9.2 Video Games: +1 Poder a los otros grupos Computer del dueno. */
+  var Sv = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  var pv = Sv.currentPid, qv = 1 - pv;
+  bothPlayed();
+  var cgIx = -1;
+  for (var iv = 0; iv < C.cards.length; iv++) {
+    var cv = C.cards[iv];
+    if (cv.type === 'group' && cv.id !== 'videogames' && (cv.attributes || []).indexOf('computer') >= 0 && (cv.power || 0) > 0) { cgIx = iv; break; }
+  }
+  plant(qv, 'defVG', 58, 0);
+  plant(pv, 'cgVG', cgIx, 1);
+  E.declareAttack(pv, 'control', { attackerUid: 'cgVG', uid: 'defVG' });
+  var tVG1 = E.previewStrength().total;
+  plant(pv, 'vgNode', idxOf('videogames'), 0);
+  var tVG2 = E.previewStrength().total;
+  ok(tVG2 - tVG1 === 1, 'Unlimited: Video Games da +1 Poder a los otros grupos Computer (' + tVG1 + ' -> ' + tVG2 + ')');
+
+  /* 9.3 Nephews of God: 2d6 al empezar el turno; 6 o menos = 1 robo extra. */
+  var Sn = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  var pn = Sn.currentPid;
+  bothPlayed();
+  plant(pn, 'ngNG', idxOf('nephewsofgod'), 0);
+  var rrNG = Math.random;
+  Math.random = function () { return 0; }; /* 2d6 = 1+1 = 2 <= 6 */
+  try { E.endTurn(); E.endTurn(); } finally { Math.random = rrNG; }
+  ok(E.getState().currentPid === pn, 'Nephews: el turno vuelve a su dueno (currentPid=' + E.getState().currentPid + ')');
+  ok(E.getState().players[pn].nephewsExtra === true, 'Nephews: con 2d6<=6 queda disponible 1 robo extra este turno');
+  var ngErr = null;
+  try { E.drawPlot(pn); E.drawPlot(pn); } catch (eNG) { ngErr = eNG.message; }
+  ok(!ngErr, 'Nephews: el robo extra permite robar una segunda Plot en el turno -> ' + (ngErr || 'OK'));
+  var ngErr2 = null;
+  try { E.drawPlot(pn); } catch (eNG2) { ngErr2 = eNG2.message; }
+  ok(!!ngErr2, 'Nephews: un tercer robo de Plot sigue rechazado');
+})();
+
 if (fails) console.log('FASE 1 RULES FAILED (' + fails + ' de ' + total + ')');
 else console.log('FASE 1 RULES PASSED (' + total + ' aserciones)');
 process.exitCode = fails ? 1 : 0;

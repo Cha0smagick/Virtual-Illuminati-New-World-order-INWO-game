@@ -485,6 +485,17 @@ function curPower(node){
       if(rsCL)for(var iCL=0;iCL<rsCL.length;iCL++){var ccCL=card(rsCL[iCL].cardId);
         if(ccCL&&ccCL.effect&&ccCL.effect.kind==='clipper_chip'&&hasAttr(c,'government',node)){p+=2;break;}}}
     if(node.powerFloor&&p<node.powerFloor)p=node.powerFloor;
+    /* Unlimited: Video Games — "Gives +1 Power to all your other Computer groups!".
+       Escaneo dinamico de la estructura del dueno; excluye el propio nodo. */
+    if(hasAttr(c,'computer',node)){
+      var owVG=findOwnerPid(node.uid);
+      var stVG=owVG>=0&&S.players[owVG]?S.players[owVG].structure:null;
+      if(stVG)walk(stVG,function(xVG){
+        if(!xVG||xVG.cardId==null||xVG===node)return;
+        var cVG=card(xVG.cardId);
+        if(cVG&&cVG.effect&&cVG.effect.kind==='combo_bonus'&&cVG.effect.computerBoost)p+=Number(cVG.effect.computerBoost)||0;
+      });
+    }
   }
   /* L3b — 234 Currency Speculation: "The Power ... of any one of your Bank
      groups is tripled for its next action or defense". El x3 va al NODO y se
@@ -628,8 +639,11 @@ function destroyDefenseBonus(node,isAssassination){
      asi que -15 le quita 15 al atacante. */
   if(node.cardId!=null){
     var own69=card(node.cardId);
-    var dp69=own69&&bonusPart(own69.effect,'destroyPenalty');
-    if(dp69)b+=(Number(dp69.value)||0);
+    var dp69=own69&&(bonusPart(own69.effect,'destroyPenalty')||(own69.effect&&own69.effect.destroyPenalty));
+    /* El dato guarda la PENALIZACION al atacante en negativo (Red Cross -15,
+       China -20); defBoosts/defPower es una bonificacion a la DEFENSA, asi que
+       se invierte el signo. */
+    if(dp69)b-=(Number(dp69.value)||0);
   }
   if(typeof node.destroyBonus==='number')b+=node.destroyBonus;
   if(isAssassination&&typeof node.assassinationBonus==='number')b+=node.assassinationBonus;
@@ -1355,6 +1369,7 @@ function publicState(){
         illumTokens:pl.illumTokens,hand:pl.hand.slice(),
         autoUsed:!!(pl.flags&&pl.flags.autoTakeover),
         drewPlot:!!(pl.flags&&pl.flags.plotDrawn),
+    nephewsExtra:!!(pl.flags&&(pl.flags.nephewsExtra|0)>0),
         drewGroup:!!(pl.flags&&pl.flags.groupDrawn),
         /* P1-026: la UI necesita saber si el ataque privilegiado ya se gasto. */
         privilegedUsed:(pl.flags&&pl.flags.privilegedUsed)||0,
@@ -1975,6 +1990,18 @@ E.beginTurn=function(pid,isFirst){
     }
   });
 
+  /* Unlimited: Nephews of God — "Each turn, roll 2 dice before you draw any cards.
+     If you roll a 6 or less, you may draw one extra card from either of your
+     decks." El flag nephewsExtra se gasta en el primer robo extra (Plot o Grupo). */
+  pl.flags.nephewsExtra=0;
+  walk(pl.structure,function(nNG){
+    if(nNG.cardId==null)return;
+    var cNG=card(nNG.cardId);
+    if(!cNG||!cNG.effect||cNG.effect.kind!=='nephews')return;
+    var dNG=roll2d6();
+    if(dNG<=6){pl.flags.nephewsExtra=1;log('Nephews of God: sacas '+dNG+' (6 o menos) — puedes robar 1 carta extra de cualquiera de tus mazos este turno');}
+    else log('Nephews of God: sacas '+dNG+' — sin robo extra este turno');
+  });
   /* L6 — 359 Sabotage: "He cannot make an automatic takeover that turn" es de
      ESE turno, asi que caduca con el resto de flags por turno. */
   pl.flags.autoTakeoverBlocked=false;
@@ -2189,6 +2216,7 @@ E.drawPlot=function(pid){
      * extra de Plot ("lets you draw one extra Plot card each turn"). Se descuenta
      * UNO por robo extra; el normal ya se gastó. */
     if(pl.flags.pentagonExtra>0){pl.flags.pentagonExtra--;}
+    else if(pl.flags.nephewsExtra>0){pl.flags.nephewsExtra--;}
     else throw new Error('Ya robaste tu carta de Plot este turno');
   }
   if(S.pendingDraw)throw new Error('Primero resuelve la eleccion de robo pendiente');
@@ -2216,7 +2244,10 @@ E.drawGroup=function(pid){
    * (Unlucky 13) solo imprimia "no Plot cards", asi que este camino no lo tenia. */
   if(pl.flags.noDrawTurn)throw new Error('Seize the Time!: no puedes robar Group cards durante el turno especial');
   if(pl.flags.noGroupDraw===S.turn)throw new Error("An Offer You Can't Refuse: regalaste tu robo de Grupo este turno");
-  if(pl.flags.groupDrawn)throw new Error('Ya robaste tu carta de Grupo este turno');
+  if(pl.flags.groupDrawn){
+    if(pl.flags.nephewsExtra>0){pl.flags.nephewsExtra--;}
+    else throw new Error('Ya robaste tu carta de Grupo este turno');
+  }
   if(S.pendingDraw)throw new Error('Primero resuelve la eleccion de robo pendiente');
   /* L8b: 367 imprime "a Plot or Group card". */
   if(deferDrawForHook(pid,'group'))return {deferred:true,hook:S.pendingDraw.hookCard};
@@ -9032,6 +9063,8 @@ case 'bulk_power':{
       throw new Error(c.name+': habilidad pasiva — ningun Weird o Liberal ayuda al objetivo cuando participa');
     case 'opec_roll':
       throw new Error(c.name+': habilidad pasiva — su Poder se fija al empezar el turno de su dueno');
+    case 'nephews':
+      throw new Error(c.name+': habilidad pasiva - su tirada de 2d6 y el robo extra se aplican al comenzar el turno');
     case 'comics_zero':
       throw new Error(c.name+': habilidad pasiva — la Resistance del objetivo Weird baja a 0');
     case 'eff_shield':

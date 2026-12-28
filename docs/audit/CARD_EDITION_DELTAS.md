@@ -21,6 +21,14 @@ pero las REGLAS que manda el motor son las de la errata oficial
 | Eliza | "No group may have more than one Eliza" | `case eliza_link` rechaza segunda Eliza en el mismo anfitrion; texto actualizado; asercion en `test_fase1_rules.js` |
 | Clipper Chip | "No player may have more than one Clipper Chip in play at a time" | `case clipper_chip` rechaza segundo Clipper del mismo jugador; texto actualizado; asercion en `test_fase1_rules.js` |
 
+## Aplicado tras Fase 3 (lote B, 2026-12-27)
+
+| Cartas | Cambio Unlimited | Implementacion |
+|---|---|---|
+| China | -20 a cualquier intento de destruirla (tambien Disaster) | `gen_cards.js` L70 (`controller_token_if` + `destroyPenalty: -20`, que ya usa el mismo kind del token extra Corporate) + `destroyDefenseBonus` lee `effect.destroyPenalty` y lo pliega como bonificacion a la defensa. BUG DE SIGNO corregido en el mismo sitio: `destroyPenalty` (Red Cross -15) sumaba al atacante en vez de restarle; ahora `b -= value`. Tests L69 C actualizados |
+| Video Games | +3 a controlar Computer groups; +1 Poder a los DEMAS Computer que controlas | `gen_cards.js` L70 `combo_bonus` con clausula `atk` vs attr computer y `computerBoost: 1`; `curPower` escanea la estructura del dueno (excluye el propio nodo). Nota: "Convenience Stores" no existe en este set; solo se cablea la clausula Computer |
+| Nephews of God | 2d6 al empezar el turno; 6 o menos = 1 robo extra de cualquiera de tus mazos | `gen_cards.js` L70 kind `nephews`; `beginTurn` tira y pone `flags.nephewsExtra`; `drawPlot`/`drawGroup` consumen el flag como robo extra (patron `pentagonExtra`); `publicState.nephewsExtra` + botones "(extra)" en la UI; reglas i18n de los dos logs nuevos |
+
 ## Verificado que ya sigue el texto Unlimited (sin cambio)
 
 - `Shangri-La`: +5 defensa contra ataques (incluye Instant). 
@@ -30,7 +38,7 @@ pero las REGLAS que manda el motor son las de la errata oficial
 
 Lista oficial de cambios de `Card_Changes.html` que afectan a cartas del set:
 
-- (lote A hizo: Oregon Crud, texto de Weather Satellite, Eliza, Clipper Chip)
+- (lotes A y B hicieron: Oregon Crud, texto Weather Satellite, Eliza, Clipper Chip, China, Video Games, Nephews of God)
 - **+10 plots** (`Albino Alligators`, `Benefit Concert`, `The Big Score`, `Cold Fusion`,
   `Harmonica Virgins`, `Infobahn`, `Jihad`, `Just Say No`, `Martial Law`, `Martyrs`,
   `Pulitzer Prize`, `Save the Whales`, `Slush Fund`, `Stock Split`, `Terrorist Nuke`):

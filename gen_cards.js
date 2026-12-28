@@ -3146,6 +3146,31 @@ const L39_FX = {
 const L39_FXN = {};
 for (const k39 in L39_FX) { L39_FXN[norm(k39)] = L39_FX[k39]; }
 
+/* L70 - deltas Unlimited (canon del dueno: Unlimited / Factory Set,
+ * Card_Changes.html 6-may-1995). Ver docs/audit/CARD_EDITION_DELTAS.md. */
+const L70_FX = {
+  'China': {
+    kind: 'controller_token_if',
+    controllerAlign: 'corporate',
+    destroyPenalty: { value: -20 },
+    t: 'The natural resources of China give one extra Action token to the group that controls it, if that group is Corporate. China has endured for thousands of years, and will likely be here for thousands more. Any attempt to destroy it, even a Disaster, has a penalty of -20.'
+  },
+  'Video Games': {
+    kind: 'combo_bonus',
+    atk: { clauses: [{ scope: 'owner', atkType: 'control', vs: { attr: 'computer' }, value: 3 }] },
+    computerBoost: 1,
+    t: 'Gives +3 on any attempt to control Convenience Stores or any Computer group. Gives +1 Power to all your other Computer groups!'
+  },
+  'Nephews of God': {
+    kind: 'nephews',
+    t: 'The leaders of this group hide inhuman cleverness behind a mask of slack-jawed imbecility. Each turn, roll 2 dice before you draw any cards. If you roll a 6 or less, you may draw one extra card from either of your decks.'
+  }
+};
+const L70_FXN = {};
+for (const k70 in L70_FX) { L70_FXN[norm(k70)] = L70_FX[k70]; }
+
+
+
 /* L40 - reglas oficiales finales (P1-171). Textos de docs/audit/CARD_RESEARCH.md
  * (fuente secundaria local). I Lied sigue bloqueada (sin subsistema de tratos);
  * Cover of Darkness sigue con efecto truncado por OCR (solo flavor). ENTRAN en
@@ -4476,7 +4501,7 @@ for (const m of manifest) {
    * printed rules have been confirmed word-for-word, so they are the only
    * ones that may claim implemented:true. P2-DATA-02 adds the 15 "+10 Plots"
    * in BOOST10_FX, transcribed the same way off the same card faces. */
-    const pfx = PLOT_FXN[key] || BOOST10_FXN[key] || POWERINC_FXN[key] || RESINC_FXN[key] || MESSIAH_FXN[key] || ANGST_FXN[key] || DICTATORSHIP_FXN[key] || BODYGUARD_FXN[key] || TALISMAN_FXN[key] || ROLL_FXN[key] || EVENT_FXN[key] || TOKEN_FXN[key] || FORCE_FXN[key] || BULK_FXN[key] || L3B_FXN[key] || L4_FXN[key] || L5_FXN[key] || L5B_FXN[key] || L5C_FXN[key] || L6_FXN[key] || L7_FXN[key] || L8A_FXN[key] || L8B_FXN[key] || L8C_FXN[key] || L9_FXN[key] || L10_FXN[key] || L11_FXN[key] || L12_FXN[key] || L13_FXN[key] || L14_FXN[key] || L15_FXN[key] || L18_FXN[key] || L22_FXN[key] || L23_FXN[key] || L24_FXN[key] || L25_FXN[key] || L26_FXN[key] || L16_FXN[key] || L19_FXN[key] || L20_FXN[key] || L29_FXN[key] || L30_FXN[key] || L31_FXN[key] || L32_FXN[key] || L33_FXN[key] || L34_FXN[key] || L35_FXN[key] || L36_FXN[key] || L37_FXN[key] || L38_FXN[key] || L39_FXN[key] || L40_FXN[key] || L41_FXN[key] || L42_FXN[key] || L43_FXN[key] || L44_FXN[key] || L45_FXN[key] || L46_FXN[key] || L47_FXN[key] || L48_FXN[key] || L49_FXN[key] || L50_FXN[key] || L51_FXN[key] || L52_FXN[key] || L53_FXN[key] || L54_FXN[key] || L55_FXN[key] || L56_FXN[key] || L57_FXN[key] || L58_FXN[key] || L59_FXN[key] || L60_FXN[key] || L61_FXN[key] || L62_FXN[key] || L63_FXN[key] || L64_FXN[key] || L65_FXN[key] || L66_FXN[key] || L67_FXN[key] || L68_FXN[key] || L69_FXN[key] || L71_FXN[key] || L71B_FXN[key];
+    const pfx = PLOT_FXN[key] || BOOST10_FXN[key] || POWERINC_FXN[key] || RESINC_FXN[key] || MESSIAH_FXN[key] || ANGST_FXN[key] || DICTATORSHIP_FXN[key] || BODYGUARD_FXN[key] || TALISMAN_FXN[key] || ROLL_FXN[key] || EVENT_FXN[key] || TOKEN_FXN[key] || FORCE_FXN[key] || BULK_FXN[key] || L3B_FXN[key] || L4_FXN[key] || L5_FXN[key] || L5B_FXN[key] || L5C_FXN[key] || L6_FXN[key] || L7_FXN[key] || L8A_FXN[key] || L8B_FXN[key] || L8C_FXN[key] || L9_FXN[key] || L10_FXN[key] || L11_FXN[key] || L12_FXN[key] || L13_FXN[key] || L14_FXN[key] || L15_FXN[key] || L18_FXN[key] || L22_FXN[key] || L23_FXN[key] || L24_FXN[key] || L25_FXN[key] || L26_FXN[key] || L16_FXN[key] || L19_FXN[key] || L20_FXN[key] || L29_FXN[key] || L30_FXN[key] || L31_FXN[key] || L32_FXN[key] || L33_FXN[key] || L34_FXN[key] || L35_FXN[key] || L36_FXN[key] || L37_FXN[key] || L38_FXN[key] || L39_FXN[key] || L40_FXN[key] || L41_FXN[key] || L42_FXN[key] || L43_FXN[key] || L44_FXN[key] || L45_FXN[key] || L46_FXN[key] || L47_FXN[key] || L48_FXN[key] || L49_FXN[key] || L50_FXN[key] || L51_FXN[key] || L52_FXN[key] || L53_FXN[key] || L54_FXN[key] || L55_FXN[key] || L56_FXN[key] || L57_FXN[key] || L58_FXN[key] || L59_FXN[key] || L60_FXN[key] || L61_FXN[key] || L62_FXN[key] || L63_FXN[key] || L64_FXN[key] || L65_FXN[key] || L66_FXN[key] || L67_FXN[key] || L68_FXN[key] || L69_FXN[key] || L71_FXN[key] || L71B_FXN[key] || L70_FXN[key];
   if (pfx) {
     /* P1-055 — red de generación: imposible que una carta con coste por atributo
      * llegue al catálogo sin gate que lo cobre. El motor además acepta el alias

@@ -13171,8 +13171,11 @@ if (readyToAttack(1) != null) {
     var m69C = '';
     try { E.declareAttack(1, 'destroy', { attackerUid: 'dtC', uid: 'rcC' }); } catch (ex69C) { m69C = ex69C.message; }
     var d69C = E.previewStrength();
-    ok(m69C === '' && d69C.defBoosts === -15, 'L69 C Red Cross: -15 a quien intente destruirla -> defBoosts=' + d69C.defBoosts);
-    ok(d69C.notes.some(function (n69C) { return /-15/.test(n69C); }), 'L69 C la nota explica el -15 -> ' + d69C.notes.join(' | '));
+    /* El dato de la carta guarda la PENALIZACION al atacante (-15); defBoosts es
+       bonificacion a la DEFENSA y se pliega con signo invertido (+15), asi que
+       total la resta al atacante. */
+    ok(m69C === '' && d69C.defBoosts === 15, 'L69 C Red Cross: -15 al atacante (= +15 defBoosts) -> defBoosts=' + d69C.defBoosts);
+    ok(d69C.notes.some(function (n69C) { return /\+15/.test(n69C); }), 'L69 C la nota explica la proteccion (+15 = -15 al atacante) -> ' + d69C.notes.join(' | '));
   } else { ok(true, "L69 C (RC -15) SKIP"); }
 
   /* D - Guerra biologica del CDC: +15 a destruir un Place, y si el ataque

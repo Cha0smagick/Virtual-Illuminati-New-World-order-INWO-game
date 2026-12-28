@@ -114,6 +114,8 @@
 "\u2694 COMENZAR PARTIDA \u25B6":{en:"\u2694 START GAME \u25B6"},
   "⟳ NUEVO JUEGO":{en:"⟳ NEW GAME"}
   };
+  D["Robar PLOT (extra)"] = { en: "Draw PLOT (extra)" };
+  D["Robar GRUPO (extra)"] = { en: "Draw GROUP (extra)" };
   D["Límite de mano de Plots"] = { en: "Plot hand limit" };
   D["IA: Fácil"] = { en: "AI: Easy" };
   D["IA: Normal"] = { en: "AI: Normal" };
@@ -149,6 +151,8 @@
 
   /* reglas para mensajes del motor (fuente ES -> EN por patrones) */
   var LOG_RULES = [
+    [/^Nephews of God: sacas (\d+) \(6 o menos\) — puedes robar 1 carta extra de cualquiera de tus mazos este turno$/, function (m) { return 'Nephews of God: rolled ' + m[1] + ' (6 or less) — you may draw 1 extra card from either of your decks this turn'; }],
+    [/^Nephews of God: sacas (\d+) — sin robo extra este turno$/, function (m) { return 'Nephews of God: rolled ' + m[1] + ' — no extra draw this turn'; }],
     [/^Descartar (\d+) y terminar el turno$/, function (m) { return 'Discard ' + m[1] + ' and end turn'; }],
     [/^Reto diario: semilla (.+)$/, function (m) { return 'Daily challenge: seed ' + m[1]; }],
     [/^(.{1,28}): saco 6 y queda destruida \(cuenta para (.+)\)$/, function (m) { return m[1] + ': rolled 6 and is destroyed (counts for ' + m[2] + ')'; }],
