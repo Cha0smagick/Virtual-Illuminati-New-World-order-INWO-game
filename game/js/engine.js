@@ -2031,7 +2031,10 @@ E.beginTurn=function(pid,isFirst){
   }
   var ic=illuCard(pid);
   var tokGain=(ic&&ic.effect&&ic.effect.code==='ufos')?2:1;
-  pl.illumTokens+=tokGain;
+  /* 364 Unlimited: "During your special turn, all your groups EXCEPT YOUR ILLUMINATI
+     get Action tokens". El turno robado no reparte ficha de Illuminati. */
+  if(pl.flags&&pl.flags.noIllumGainNext){ pl.flags.noIllumGainNext=false; }
+  else pl.illumTokens+=tokGain;
   /* action token on every own group lacking one */
   walk(pl.structure,function(nd){
     if(nd.cardId==null)return;
@@ -6735,7 +6738,12 @@ function applyBulkPower(pid, c, eff) {
 }
 E.playPlot=function(pid,handIdx,targetUid,opts){
   opts=opts||{};
+  /* 364 Unlimited: "During your special turn ... you may not draw any cards for any
+     reason, or play any Plot card." El flag noDrawTurn solo existe durante el turno
+     especial (endTurn lo limpia al devolver el turno). */
   var c0=C.cards[handIdx];
+  if(S.players[pid]&&S.players[pid].flags&&S.players[pid].flags.noDrawTurn&&!(c0&&c0.effect&&c0.effect.kind==='turn_control'))
+    throw new Error('Seize the Time!: no puedes jugar Plot cards durante el turno especial');
   var eff0=(c0&&c0.effect)||{kind:'generic'};
   /* P1-012: las cartas "+10" dicen literalmente "Play this card at any time",
    * y sin esa libertad el modo 'defense' es imposible: la defensa ocurre
@@ -10167,12 +10175,23 @@ case 'bulk_power':{
         throw new Error(c.name+': ya hay un turno especial pendiente de devolver');
       if(eff.allGroupsGetTokens&&!subtreeList(plTC.structure).length)
         throw new Error(c.name+': no tienes grupos en tu Power Structure a los que dar ficha de accion');
+      /* Unlimited: "This card may not be used until each player has finished his first
+         turn" y "You must spend your Illuminati action to use this card". */
+      if(eff.allFirstTurns){
+        for(var afTC=0;afTC<S.players.length;afTC++){
+          if((S.players[afTC].turnsCompleted|0)<1)
+            throw new Error(c.name+': "may not be used until each player has finished his first turn" — falta el primer turno de '+S.players[afTC].name);
+        }
+      }
+      if(eff.illumAction&&plTC.illumTokens<1)
+        throw new Error(c.name+': "You must spend your Illuminati action" — no te quedan acciones de tu Illuminati');
       /* --- EFECTO, en este orden y por estos motivos --- */
       var backTC=WTC.forPid;
       /* 1) Guardar a quien hay que devolverle el turno ANTES de limpiar la ventana:
        * `E.beginTurn` y el tail de `playPlot` (que descarta la carta jugada) corren
        * despues, y la ventana es el unico sitio donde vive el jugador interrumpido. */
       if(eff.returnTurnAfter)S.returnTurnTo=backTC;
+      if(eff.illumAction){ plTC.illumTokens--; plTC.flags.noIllumGainNext=true; }
       S.pendingTurnStart=null;
       /* 2) Robarse el turno. `beginTurn` resetea los flags por turno y reparte ficha
        * de accion a los grupos que no tengan: es exactamente el arranque normal. */
@@ -10286,6 +10305,14 @@ case 'bulk_power':{
       if(eff.payIllum&&pl.illumTokens<1)
         throw new Error(c.name+' requiere una accion de tu Illuminati: "'+c.name+
                         '" dice "It requires an action by your Illuminati"');
+      /* 408 Unlimited: "This card may be played at any time, but only after all
+         players have completed their first turns." */
+      if(eff.allFirstTurns){
+        for(var af20=0;af20<S.players.length;af20++){
+          if((S.players[af20].turnsCompleted|0)<1)
+            throw new Error(c.name+': "only after all players have completed their first turns" — falta el primer turno de '+S.players[af20].name);
+        }
+      }
       var ch20=opts.choices;
       if(!Array.isArray(ch20)||ch20.length!==S.players.length)
         throw new Error(c.name+': "Each player must choose one group" - hay que elegir un grupo para CADA jugador ('+S.players.length+' elecciones)');
@@ -11447,6 +11474,7 @@ E.endTurn=function(opts){
     S.returnTurnTo=null;
     if(!S.players[backToTC])return publicState();
     log('Seize the Time! ha pasado: vuelve el turno de '+S.players[backToTC].name);
+    if(S.players[pid]&&S.players[pid].flags)S.players[pid].flags.noDrawTurn=false;
     S.phase='begin';
     E.beginTurn(backToTC);
     return publicState();

@@ -59,6 +59,17 @@ pero las REGLAS que manda el motor son las de la errata oficial
 |---|---|---|
 | Voodoo Economics | Texto Unlimited: "You must spend your Illuminati action... No player may use this card more than once a game... Requires Illuminati Action and Discard" | `gen_cards.js` texto; `case deck_manip` modo burn: valida y gasta 1 accion del Illuminati y marca `flags.voodooUsed` (1 vez por jugador y partida), todo ANTES de quemar; pruebas en test_fase1_rules §12 |
 
+## Aplicado tras Fase 3 (lote F, 2026-12-27)
+
+| Cartas | Cambio Unlimited | Implementacion |
+|---|---|---|
+| Upheaval! | "may be played at any time, but only after all players have completed their first turns" | `gen_cards.js` `allFirstTurns: true` + texto; `case global_discard` rechaza si algun jugador tiene `turnsCompleted < 1` antes de validar/retirar nada. Fixture L20 ya usaba `allowTargetingRivals()` |
+| Seize the Time! | "all your groups except your Illuminati get Action tokens"; "may not draw any cards for any reason, or play any Plot card"; "You must spend your Illuminati action"; "may not be used until each player has finished his first turn" | `gen_cards.js` (`illumAction`, `allFirstTurns` + texto Unlimited); `case turn_control` valida y gasta 1 ficha del Illuminati y marca `flags.noIllumGainNext` para que el turno especial NO reparta ficha de Illuminati; `playPlot` rechaza cualquier Plot del jugador durante el turno especial (`noDrawTurn`, que `endTurn` limpia al devolver el turno; `turn_control` exento para que el rechazo de "once a game" siga saliendo del case). Fixture `freshL14` fija `turnsCompleted>=1` |
+
+### Comprobado ya vigente sin cambios (lista de pendientes estaba obsoleta)
+
+- `+10 plots` (15 cartas): `BOOST10_TAIL` ya incluye "If used for defense, the bonus lasts until the end of the current turn and does not count toward any Goal" y Albino Alligators su variante ("Goals").
+- `Clone Arrangers`: `E.cloneRevive` ya borra el cardId de `destroyedByMe`/`assassinatedBy` del asesino y el texto ya trae la frase Unlimited.
 ## Verificado que ya sigue el texto Unlimited (sin cambio)
 
 - `Shangri-La`: +5 defensa contra ataques (incluye Instant). 

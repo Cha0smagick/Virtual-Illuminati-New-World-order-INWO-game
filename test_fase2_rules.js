@@ -7336,6 +7336,11 @@ function freshL14() {
   E.setIlluminati(1, C14.illuB);
   E.startGame();
   stripNegators22();
+  /* Unlimited: Seize the Time no se puede usar hasta que TODOS completen su primer
+     turno. El fixture lo garantiza igual que allowTargetingRivals(). */
+  for (var tf14 = 0; tf14 < E._raw().players.length; tf14++) {
+    if ((E._raw().players[tf14].turnsCompleted | 0) < 1) E._raw().players[tf14].turnsCompleted = 1;
+  }
   deckOnlyL14(C14.seize); deckOnlyL14(C14.unlucky);
   drainFixtureWindows(); /* ventana de suceso del reparto inicial, si la hay */
   E.resolvePendingTurnStart({ pass: true });

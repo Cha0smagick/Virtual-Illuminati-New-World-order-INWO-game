@@ -455,6 +455,66 @@ function parentOf(root, uid, par) {
   ok(E._raw().plotDeck.length === deck0, 'el rechazo por falta de accion Illuminati no quema ninguna Plot');
 })();
 
+/* ---------- 13. Upheaval! Unlimited: solo tras el primer turno de TODOS ---------- */
+(function () {
+  var uh = idxOf('upheaval');
+  var uc = C.cards[uh];
+  ok(uc.effect.allFirstTurns === true && /only after all players have completed their first turns/.test(uc.text || ''),
+    'Unlimited: Upheaval exige que todos hayan completado su primer turno (dato + texto)');
+  var S13 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  var p13 = S13.currentPid;
+  giveHand(p13, uh);
+  E._raw().players[p13].illumTokens = 2;
+  throws(function () { E.playPlot(p13, uh, null, { choices: [null, null] }); }, /first turns/,
+    'Upheaval se rechaza antes de que todos completen su primer turno');
+  ok(E._raw().players[p13].hand.indexOf(uh) >= 0, 'el rechazo de Upheaval no gasta la carta');
+  bothPlayed();
+  var e13 = null;
+  try { E.playPlot(p13, uh, null, { choices: [null, null] }); } catch (eU) { e13 = eU.message; }
+  ok(!e13 || !/first turns/.test(e13), 'Upheaval ya no lo frena la guarda de primer turno -> ' + (e13 || 'OK'));
+})();
+
+/* ---------- 14. Seize the Time Unlimited: accion Illuminati, 1er turno, sin Plots en el turno especial ---------- */
+(function () {
+  var sz = idxOf('seizethetime');
+  var sc = C.cards[sz];
+  ok(sc.effect.illumAction === true && sc.effect.allFirstTurns === true &&
+     /You must spend your Illuminati action/.test(sc.text || '') && /except your Illuminati/.test(sc.text || '') && /play any Plot card/.test(sc.text || ''),
+    'Unlimited: Seize the Time (accion Illuminati, grupos salvo el Illuminati, sin Plots, tras el 1er turno de todos)');
+
+  var S14 = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  var p14 = S14.currentPid, q14 = 1 - p14;
+  plant(p14, 'gS14', 148, 0);
+  giveHand(p14, sz);
+  E._raw().players.forEach(function (x) { x.turnsCompleted = 0; });
+  E._raw().players[p14].illumTokens = 3;
+  E._raw().pendingTurnStart = { forPid: q14 };
+  throws(function () { E.playPlot(p14, sz, null, {}); }, /first turn/,
+    'Seize the Time se rechaza antes de que todos completen su primer turno');
+
+  E._raw().players.forEach(function (x) { x.turnsCompleted = 1; });
+  E._raw().players[p14].illumTokens = 0;
+  E._raw().pendingTurnStart = { forPid: q14 };
+  throws(function () { E.playPlot(p14, sz, null, {}); }, /Illuminati action/,
+    'Seize the Time sin accion del Illuminati se rechaza');
+
+  E._raw().players[p14].illumTokens = 3;
+  E._raw().pendingTurnStart = { forPid: q14 };
+  var err14 = null;
+  try { E.playPlot(p14, sz, null, {}); } catch (eS) { err14 = eS.message; }
+  ok(!err14, 'Seize the Time se juega con 1 accion del Illuminati -> ' + (err14 || 'OK'));
+  ok(E.getState().currentPid === p14, 'Seize the Time: el turno pasa al actor (currentPid=' + E.getState().currentPid + ')');
+  ok(E._raw().players[p14].illumTokens === 2,
+    'Seize the Time gasta 1 accion y el turno especial NO reparte ficha de Illuminati (3 -> ' + E._raw().players[p14].illumTokens + ')');
+  ok(E._raw().players[p14].flags.noDrawTurn === true, 'turno especial marcado: sin robar ni jugar Plots');
+  var anyPlot = idxOf('jihad');
+  giveHand(p14, anyPlot);
+  var plotErr = null;
+  try { E.playPlot(p14, anyPlot, 'gS14', {}); } catch (eP) { plotErr = eP.message; }
+  ok(!!plotErr && /no puedes jugar Plot cards durante el turno especial/.test(plotErr || ''),
+    'no se puede jugar ninguna Plot durante el turno especial -> ' + plotErr);
+})();
+
 if (fails) console.log('FASE 1 RULES FAILED (' + fails + ' de ' + total + ')');
 else console.log('FASE 1 RULES PASSED (' + total + ' aserciones)');
 process.exitCode = fails ? 1 : 0;

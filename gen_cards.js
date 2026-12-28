@@ -2226,11 +2226,11 @@ for (const k in L13_FX) { L13_FXN[norm(k)] = L13_FX[k]; }
  */
 const L14_FX = {
   'seizethetime': { kind:'turn_control', mode:'seize_turn',
-    windowTurnStart:true, freeAction:true,
+    windowTurnStart:true, freeAction:true, illumAction:true, allFirstTurns:true,
     interruptTarget:true, allGroupsGetTokens:true,
     noDrawForAnyReason:true, oncePerGamePerPlayer:true,
     returnTurnAfter:true, unlessSomeoneWins:true,
-    t:'Seize the Time! Play this card at the beginning of any other players turn. It becomes your turn instead. After your turn is over, the turn passes back to the player whose turn you interrupted (unless someone won). During your special turn, all your groups get Action tokens, but you may not draw Plot or Group cards for any reason. No player may use this card more than once in a game!' }
+    t:'Seize the Time! Play this card at the beginning of any other players turn. It becomes your turn instead. After your turn is over, the turn passes back to the player whose turn you interrupted (unless someone won). During your special turn, all your groups except your Illuminati get Action tokens, but you may not draw any cards for any reason, or play any Plot card. You must spend your Illuminati action to use this card. No player may use this card more than once in a game! This card may not be used until each player has finished his first turn. Requires Illuminati Action' }
 };
 const L14_FXN = {};
 for (const k in L14_FX) { L14_FXN[norm(k)] = L14_FX[k]; }
@@ -2370,9 +2370,9 @@ for (const k in L19_FX) { L19_FXN[norm(k)] = L19_FX[k]; }
  * ------------------------------------------------------------------ */
 const L20_FX = {
   'upheaval': { kind:'global_discard',
-    anyTime:true, payIllum:true, choosePerPlayer:true,
+    anyTime:true, payIllum:true, allFirstTurns:true, choosePerPlayer:true,
     noDestroyCount:true, discardLeavesPuppetsToHand:true,
-    t:'Upheaval! Worldwide riots continue for a third week, with no sign of abatement Each player must choose one group from their Power Structure and discard it. These do not count as destroyed for anyones victory conditions. This card may be played at any time. It requires an action by your Illuminati. Requires Illuminati Action' }
+    t:'Upheaval! Worldwide riots continue for a third week, with no sign of abatement Each player must choose one group from their Power Structure and discard it. These do not count as destroyed for anyones victory conditions. This card may be played at any time, but only after all players have completed their first turns. It requires an action by your Illuminati. Requires Illuminati Action' }
 };
 const L20_FXN = {};
 for (const k in L20_FX) { L20_FXN[norm(k)] = L20_FX[k]; }
