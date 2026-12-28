@@ -252,10 +252,20 @@ run('ending a turn with an unresolved attack is rejected', function () {
   const setup = twoReadyPlayers();
   const state = setup.state;
   const pid = state.currentPid;
-  const attacker = ownGroups(state, pid)[0];
   const opponent = setup.second === pid ? setup.first : setup.second;
-  const target = ownGroups(state, opponent)[0];
-  E.declareAttack(pid, 'destroy', { uid: target.uid, attackerUid: attacker.uid });
+  /* El reparto es aleatorio: una carta objetivo puede ser inmune al perfil del
+     atacante (inmunidades L45/Discordian). Se busca la primera pareja legal. */
+  let declared = false, lastErr = null;
+  for (const attacker of ownGroups(state, pid)) {
+    if (declared) break;
+    for (const target of ownGroups(state, opponent)) {
+      try {
+        E.declareAttack(pid, 'destroy', { uid: target.uid, attackerUid: attacker.uid });
+        declared = true; break;
+      } catch (e) { lastErr = e; }
+    }
+  }
+  assert(declared, 'fixture could not declare a legal attack: ' + (lastErr && lastErr.message));
   expectThrow(function () { E.endTurn(); }, 'unresolved attack must block endTurn');
 });
 

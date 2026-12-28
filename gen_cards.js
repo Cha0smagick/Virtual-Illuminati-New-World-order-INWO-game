@@ -420,8 +420,8 @@ const PLOT_FX = {
     t:'*Disaster!* This is an Instant Attack to Destroy any *Coastal* Place. It does not require an action. Its Power is 20 against a *Huge* Place, 24 against any other Place. If the attack succeeds, the target is *Devastated*. If the die roll succeeds by more than 10, the target is destroyed!' },
   'tornado': { kind:'disaster', target:'place', rejectAttr:'huge', instant:true, destroyMargin:4, power:[{ value:12 }],
     t:'*Disaster!* This is an Instant Attack to Destroy any Place that is not *Huge*. It does not require an action. Its Power is 12. If the attack succeeds, the target is *Devastated*. If the die roll succeeds by more than 4, the target is destroyed!' },
-  'volcano': { kind:'disaster', target:'place', rejectAttr:'huge', instant:true, destroyMargin:3, power:[{ value:14 }],
-    t:'*Disaster!* This is an Instant Attack to Destroy any Place that is not *Huge*. It does not require an action. Its Power is 14. If the attack succeeds, the target is *Devastated*. If the die roll succeeds by more than 3, the target is destroyed!' },
+  'volcano': { kind:'disaster', target:'place', rejectAttr:'huge', instant:true, destroyMargin:2, power:[{ value:18 }],
+    t:'*Disaster!* This is an Instant Attack to Destroy any Place that is not *Huge*. It does not require an action. Its Power is 18. If the attack succeeds, the target is *Devastated*. If the die roll succeeds by more than 2, the target is destroyed!' },
 
   /* --- 5 ASSASSINATIONS: every one targets a Personality --- */
   'carbomb': { kind:'assassination', target:'personality', instant:true, power:[{ value:8 }],
@@ -1012,56 +1012,56 @@ const FORCE_FX = {
     kind: 'force_align',
     forceAlign: 'violent',
     oppAlign: 'peaceful',
-    t: 'Play this card at any time. It requires action(s) by either the Illuminati, or Violent group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Peaceful. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target becomes permanently Violent. If it was Peaceful, that alignment is lost. Keep this card, with a link to the target. Requires Action'
+    t: 'Play this card at any time. It requires action(s) by Violent group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Peaceful. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target becomes permanently Violent. If it was Peaceful, that alignment is lost. Keep this card, with a link to the target. Alternatively, one Illuminati action will do the job. Requires Action'
   },
   'fundie money': {
     kind: 'force_align',
     forceAlign: 'conservative',
     oppAlign: 'liberal',
-    t: 'Play this card at any time. It requires action(s) by either the Illuminati, or Conservative group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Liberal. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Conservative. If it was Liberal, that alignment is lost. Keep this card, with a link to the target. Requires Action'
+    t: 'Play this card at any time. It requires action(s) by Conservative group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Liberal. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Conservative. If it was Liberal, that alignment is lost. Keep this card, with a link to the target. Alternatively, one Illuminati action will do the job. Requires Action'
   },
   'jake day': {
     kind: 'force_align',
     forceAlign: 'weird',
     oppAlign: 'straight',
-    t: 'Play this card at any time. It requires action(s) by either the Illuminati, or Weird group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Straight. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Weird. If it was Straight, that alignment is lost. Keep this card, with a link to the target. Requires Action'
+    t: 'Play this card at any time. It requires action(s) by Weird group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Straight. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Weird. If it was Straight, that alignment is lost. Keep this card, with a link to the target. Alternatively, one Illuminati action will do the job. Requires Action'
   },
   'kinder and gentler': {
     kind: 'force_align',
     forceAlign: 'peaceful',
     oppAlign: 'violent',
-    t: 'Play this card at any time. It requires action(s) by either the Illuminati, or Peaceful group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Violent. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Peaceful. If it was Violent, that alignment is lost. Keep this card, with a link to the target. Requires Action'
+    t: 'Play this card at any time. It requires action(s) by Peaceful group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Violent. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Peaceful. If it was Violent, that alignment is lost. Keep this card, with a link to the target. Alternatively, one Illuminati action will do the job. Requires Action'
   },
   'liberal agenda': {
     kind: 'force_align',
     forceAlign: 'liberal',
     oppAlign: 'conservative',
-    t: 'Play this card at any time. It requires action(s) by either the Illuminati, or Liberal group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Conservative. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Liberal. If it was Conservative, that alignment is lost. Keep this card, with a link to the target. Requires Action'
+    t: 'Play this card at any time. It requires action(s) by Liberal group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Conservative. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Liberal. If it was Conservative, that alignment is lost. Keep this card, with a link to the target. Alternatively, one Illuminati action will do the job. Requires Action'
   },
   'nationalization': {
     kind: 'force_align',
     forceAlign: 'government',
     oppAlign: 'corporate',
-    t: 'Play this card at any time. It requires action(s) by either the Illuminati, or Government group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Corporate. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Government. If it was Corporate, that alignment is lost. Keep this card, with a link to the target. Requires Action'
+    t: 'Play this card at any time. It requires action(s) by Government group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Corporate. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Government. If it was Corporate, that alignment is lost. Keep this card, with a link to the target. Alternatively, one Illuminati action will do the job. Requires Action'
   },
   'power corrupts': {
     kind: 'force_align',
     forceAlign: 'criminal',
     /* SIN oppAlign: el glosario oficial dice que Criminal no tiene opuesta. */
-    t: 'Play this card at any time. It requires action(s) by either the Illuminati, or Criminal group(s) with a total Power equal to the Resistance of the target group. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Criminal. Keep this card, with a link to the target. Requires Action'
+    t: 'Play this card at any time. It requires action(s) by Criminal group(s) with a total Power equal to the Resistance of the target group. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Criminal. Keep this card, with a link to the target. Alternatively, one Illuminati action will do the job. Requires Action'
   },
   'privatization': {
     kind: 'force_align',
     forceAlign: 'corporate',
     oppAlign: 'government',
     noDictatorship: true,
-    t: 'Play this card at any time. It requires action(s) by either the Illuminati, or Corporate group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Government. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Corporate. If it was Government, that alignment is lost (and if it was a Dictatorship, it is no longer). Keep this card, with a link to the target. Requires Action'
+    t: 'Play this card at any time. It requires action(s) by Corporate group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Government. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Corporate. If it was Government, that alignment is lost (and if it was a Dictatorship, it is no longer). Keep this card, with a link to the target. Alternatively, one Illuminati action will do the job. Requires Action'
   },
   'straighten up': {
     kind: 'force_align',
     forceAlign: 'straight',
     oppAlign: 'weird',
-    t: 'Play this card at any time. It requires action(s) by either the Illuminati, or Straight group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Weird. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Straight. If it was Weird, that alignment is lost. Keep this card, with a link to the target. Requires Action'
+    t: 'Play this card at any time. It requires action(s) by Straight group(s) with a total Power equal to the Resistance of the target group, doubled if the group is currently Weird. Add bonuses for its closeness to the Illuminati if it belongs to a rival! The target group becomes permanently Straight. If it was Weird, that alignment is lost. Keep this card, with a link to the target. Alternatively, one Illuminati action will do the job. Requires Action'
   }
 };
 const FORCE_FXN = {}; for (const k in FORCE_FX) { FORCE_FXN[norm(k)] = FORCE_FX[k]; }
@@ -2575,7 +2575,7 @@ const L22_FX = {
   'hoax': { kind:'plot_negate_prev',
     costMode:"power6", payMinPower:6, combined:true,
     topDiscard:1, discardsBoth:true, negateAnyPlot:true, reaction:true,
-    t:'This card may be played immediately after any other Plot card is played, for any purpose. That card has no effect. Both cards are discarded. Use of this card requires action(s) by group(s) with a total power of at least 6. You must also discard your own top undrawn Plot card. Requires Action and Discard' },
+    t:'This card may be played immediately after any other Plot card is played, for any purpose. That card is canceled. Both cards are discarded. Use of this card requires action(s) by group(s) with a total power of at least 6. You must also discard your own top undrawn Plot card. Requires Action and Discard' },
   'secretsmanwasnotmeanttoknow': { kind:'plot_negate_prev',
     costMode:"illumAllOrDiscard2", illumTokenAll:true, altCost:"topDiscard",
     topDiscard:2, discardsBoth:true, negateAnyPlot:true, reaction:true,
@@ -2854,7 +2854,7 @@ const L32_FX = {
   'Hawaii': {
     kind: 'controller_token_if',
     controllerAlign: 'corporate',
-    t: 'The traditional vacation spot for the worlds middle class, Hawaii gives one extra Action token to the group that controls it, if that group is Corporate.'
+    t: 'The traditional vacation spot for the worlds middle class, Hawaii gives one extra Action token EACH TURN to the group that controls it, if that group is Corporate.'
   },
   'England': {
     kind: 'self_tokens_double',
@@ -2866,7 +2866,7 @@ const L32_FX = {
   },
   'Center for Weird Studies': {
     kind: 'weird_refuel',
-    t: 'Home of the High Energy Cheese lab, the Bozon Control Project, and other things they dont teach in Physics class. Once per turn, on your turn, you may discard any Plot card and add an extra Action token to any of your Groups or Resources which has already used its action. This does not let a group use its Power twice in the same attack.'
+    t: 'Home of the High Energy Cheese lab, the Bozon Control Project, and other things they dont teach in Physics class. Once per turn, on your turn, you may discard any Plot card from your hand and add an extra Action token to any of your Groups or Resources which has already used its action. This does not let a group use its Power twice in the same attack.'
   },
   'Market Manipulation': {
     kind: 'market_strip',
@@ -2993,7 +2993,7 @@ const L35_FX = {
   },
   'Book of Kells': {
     kind: 'kells_boost',
-    t: "This powerful grimoire increases the regular and Global Power of the owning Illuminati by 1. Or, if linked to a Magic group, it allows that group to act twice per turn, as long as neither action is an Attempt to Destroy! Unique Magic Artifact"
+    t: "This powerful grimoire increases the regular and Global Power of the owning Illuminati by 1. Or, if linked to a Magic group, it gives that group an extra Action token each turn. The group can make no Attack to Destroy on any turn it gets an extra token! Unique Magic Artifact"
   },
   'Celebrity Spokesman': {
     kind: 'spokesman_link',
@@ -3013,7 +3013,7 @@ const L35_FX = {
   },
   'Flying Saucer': {
     kind: 'saucer_def',
-    t: "Linked to a Personality, the Flying Saucer gives him +10 against any Attack to Destroy or Assassination. It is captured or destroyed if he is. Left unlinked, as property of the Illuminati, the Flying Saucer lets you make an automatic takeover of one extra Resource card each turn, provided you discard your top undrawn Plot card in exchange. Unique Gadget Artifact"
+    t: "Linked to a Personality, the Flying Saucer gives him +10 against any Attack to Destroy or Assassination. It is captured or destroyed if he is. Left unlinked, as property of the Illuminati, the Flying Saucer lets you make one extra automatic takeover each turn. This may only be used for a Resource. If you make this extra takeover, you must discard your top undrawn Plot card in exchange. Unique Gadget Artifact"
   }
 };
 const L35_FXN = {};
@@ -3425,7 +3425,7 @@ const L45_FX = {
     atk: { clauses: [{ scope: 'self', atkType: 'any', vs: { attr: 'science' }, value: 5 }] },
     fi: { side: 'both', vs: { attr: 'science' } },
     aid: { clauses: [{ vs: { attr: 'science' }, value: 5 }] },
-    t: 'A.M.A. The A.M.A. can act to protect any Science group, or to help attack it, regardless of alignments. It gets a +5 bonus to control, destroy or protect a Science group.'
+    t: 'A.M.A. The A.M.A. has 5 for a direct attack on any Science group, or gives a +5 bonus when it uses its Power to aid any Science group against an attempt to control or destroy. May aid or oppose any attack made by, or against, any Science group.'
   },
   'Loan Sharks': {
     kind: 'power_per_count',
@@ -3504,7 +3504,7 @@ const L46_FX = {
     atk: { clauses: [{ scope: 'owner', atkType: 'control', vs: { cardId: 'mossad' }, value: 8 }] },
     fi: { onlyPrivileged: true },
     breakPrivilege: true,
-    t: 'Israel Gives +8 on any attempt to control the Mossad. Israel can interfere in any attack, regardless of alignment, even if it was privileged. That negates the privilege.'
+    t: 'Israel Gives +8 on any attempt to control the Mossad. Israel can interfere in any attack, regardless of alignment, even if it was privileged. The privilege is negated.'
   }
 };
 const L46_FXN = {};
@@ -3605,7 +3605,7 @@ const L49_FX = {
       { scope: 'self', atkType: 'control', vs: { cardId: 'tradingcardgames' }, value: 4 }
     ] },
     ga: { act: 'strip_token', attr: 'weird' },
-    t: 'S.M.O.F. Has +2 for any attempt to control any Weird group. An extra +4 for direct control of SF Fans, Trekkies, Wargamers, Comic Books or Trading Card Games. Once per turn, on the owning players turn, SMOF can remove the Action token from one Weird group owned by any rival. This is a free action.'
+    t: 'S.M.O.F. Has +2 for any attempt to control any Weird group. Has an extra +4 for direct control of SF Fans, Trekkies, Wargamers, Comic Books or Trading Card Games. Once per turn, on the owning players turn, SMOF can remove the Action token from one Weird group owned by any rival. This is a free action.'
   },
   'Offshore Banks': {
     kind: 'combo_bonus',
@@ -3773,7 +3773,7 @@ const L53_FX = {
       { scope: 'owner', mode: 'both', vsAtk: { align: 'government' }, value: 4 },
       { scope: 'owner', mode: 'both', vsAtk: { align: 'corporate' }, value: 4 }
     ] },
-    t: 'Lawyers You automatically get a +4 bonus to defend against any attack involving either a Government or a Corporate group.'
+    t: 'Lawyers Any group in your Power Structure gets a +4 defense bonus against any attack made or aided by a Government or Corporate group. You do not have to pay taxes to the IRS.'
   }
 };
 const L53_FXN = {};
@@ -3965,7 +3965,7 @@ const L61_FX = {
   'Italy': {
     kind: 'combo_bonus',
     freeDefend: { vs: { align: 'weird' }, scope: 'owner' },
-    t: 'Italy Italys Power can be used to defend any Weird group you control, as a free action.'
+    t: 'Italy Italys Power can be used to defend any Weird group you control, as a free move . . . no Action token required.'
   }
 };
 const L61_FXN = {};

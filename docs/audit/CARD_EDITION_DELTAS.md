@@ -29,6 +29,23 @@ pero las REGLAS que manda el motor son las de la errata oficial
 | Video Games | +3 a controlar Computer groups; +1 Poder a los DEMAS Computer que controlas | `gen_cards.js` L70 `combo_bonus` con clausula `atk` vs attr computer y `computerBoost: 1`; `curPower` escanea la estructura del dueno (excluye el propio nodo). Nota: "Convenience Stores" no existe en este set; solo se cablea la clausula Computer |
 | Nephews of God | 2d6 al empezar el turno; 6 o menos = 1 robo extra de cualquiera de tus mazos | `gen_cards.js` L70 kind `nephews`; `beginTurn` tira y pone `flags.nephewsExtra`; `drawPlot`/`drawGroup` consumen el flag como robo extra (patron `pentagonExtra`); `publicState.nephewsExtra` + botones "(extra)" en la UI; reglas i18n de los dos logs nuevos |
 
+## Aplicado tras Fase 3 (lote C, 2026-12-27)
+
+| Cartas | Cambio Unlimited | Implementacion |
+|---|---|---|
+| Volcano | Poder 18; destruye si la tirada supera por > 2 | `gen_cards.js` (power 18, destroyMargin 2) + texto; regenerado `cards.js`; test L13 C de `test_fase2_rules.js` actualizado (margen 8>2 con tirada 10) |
+| Book of Kells | Linkeado a Magic: ficha de accion extra cada turno; no puede hacer Attack to Destroy en ese turno | Texto Unlimited (el motor ya daba la ficha extra y bloqueaba Destroy) |
+| Hawaii | Ficha extra EACH TURN | Texto (el motor ya la da cada beginTurn) |
+| Flying Saucer | Texto del ultimo parrafo Unlimited (takeover extra solo para Resource, paga el Plot de arriba) | Texto (coincide con `E.saucerTakeover`) |
+| Lawyers | Texto Unlimited + "You do not have to pay taxes to the IRS" | Texto. La clausula de impuestos es declarativa: el IRS de este juego es un grupo `unverified` sin sistema de impuestos cableado |
+| A.M.A. | Texto Unlimited completo (+ "May aid or oppose any attack made by, or against, any Science group") | Texto (mechanica `combo_bonus` ya alineada) |
+| Israel | "The privilege is negated." | Texto |
+| Italy | "as a free move ... no Action token required" | Texto |
+| S.M.O.F. | "Has an extra +4" | Texto |
+| Hoax | "That card is canceled." | Texto |
+| Center for Weird Studies | "discard any Plot card from your hand" | Texto |
+| Assertiveness Training, Fundie Money, Jake Day, Kinder and Gentler, Liberal Agenda, Nationalization, Power Corrupts, Privatization, Straighten Up | fuera "either the Illuminati, or" de la 2a frase + parrafo "Alternatively, one Illuminati action will do the job." | Texto en las 9 entradas `force_align` |
+
 ## Verificado que ya sigue el texto Unlimited (sin cambio)
 
 - `Shangri-La`: +5 defensa contra ataques (incluye Instant). 
@@ -38,7 +55,7 @@ pero las REGLAS que manda el motor son las de la errata oficial
 
 Lista oficial de cambios de `Card_Changes.html` que afectan a cartas del set:
 
-- (lotes A y B hicieron: Oregon Crud, texto Weather Satellite, Eliza, Clipper Chip, China, Video Games, Nephews of God)
+- (lotes A-C hicieron: Oregon Crud, Weather Satellite, Eliza, Clipper Chip, China, Video Games, Nephews of God, Volcano y los textos de Card_Changes listados en los lotes B y C)
 - **+10 plots** (`Albino Alligators`, `Benefit Concert`, `The Big Score`, `Cold Fusion`,
   `Harmonica Virgins`, `Infobahn`, `Jihad`, `Just Say No`, `Martial Law`, `Martyrs`,
   `Pulitzer Prize`, `Save the Whales`, `Slush Fund`, `Stock Split`, `Terrorist Nuke`):

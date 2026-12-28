@@ -7163,30 +7163,27 @@ ok(copiesInHandL12(0, IX.weaklink) === 1 && E._raw().players[0].resources.length
   rstC2();
   var nBC13 = nodeByUidL13(0, 'pB');
   ok(!!nBC13 && nBC13.devastated === true, 'L13 188 NO protege contra Earthquake (excepcion del impreso) -> devastated=' + (nBC13 ? String(nBC13.devastated) : 'DESTRUIDO O AUSENTE') + ' | ' + logTailL13(3));
-  /* EXCEPCION 2: Volcano (power 14, margin 3). NO filtra por atributo salvo rejectAttr
-   * 'huge', asi que necesita un Place SIN huge: 18 Center for Disease Control (Poder 3).
-   * Con la excepcion el triple NO se aplica: defPower = 3, str = 14-3-0 = 11, dado 10 ->
-   * 10<=11, margen 1 <= 3 => DEVASTA. Si el triple se aplicara, defPower = 9 y str = 5 ->
-   * fallo. Place NUEVO porque un Place devastado tiene su defenderPower partido a la mitad. */
+  /* EXCEPCION 2: Volcano (Unlimited: power 18, margin 2). NO filtra por atributo salvo
+   * rejectAttr 'huge', asi que necesita un Place SIN huge: 18 Center for Disease Control
+   * (Poder 3). Con la excepcion el triple NO se aplica (si no, fallaria); el Volcano
+   * Unlimited entra igualmente y con la tirada 10 su margen sale del Poder 18. */
   stageL13(C13.p3, 'pC');
   toHandXL13(0, C13.volcano, 1);
   var rstC3 = force2d6L13(0.75);
   E.playPlot(0, C13.volcano, 'pC', {});
   settleL13();
   rstC3();
-  /* CONTRACTO REAL (medido, no supuesto): el Volcano (power 14, destroyMargin 3) SI
-   * devastaba un Place SIN la excepcion (roll 10, margen 4 > 3 => DESTRUIDO), asi que
-   * con la excepcion tampoco se salva: defPower real = 0 (el unico Place medido sin huge
-   * que acepta el rejectAttr 'huge' del Volcano es el 18 Center for Disease Control, y su
-   * Poder curido por el motor es 0), str = 14 - 0 - 0 = 14, margen 4 > 3 => destruido.
-   * Por eso NO se afirma 'devastado' sino lo que el caso really demuestra: el Disaster
-   * PASA (no es un fallo automatico) y su margen es el maximo posible sin la proteccion
-   * de 188. El MECANISMO de la excepcion ya queda probado por el contraste del Earthquake:
-   * 188 sobre un Tornado (power 12, NO exento) => FALLA; el MISMO 188 sobre un Earthquake
-   * (power 12, SI exento) => DEVASTA. Si el codigo no respetase la excepcion, los dos
-   * fallarian con la misma fuerza de 15. */
+  /* CONTRACTO REAL (medido, no supuesto) con el Volcano Unlimited (power 18,
+   * destroyMargin 2): el Place 18 Center for Disease Control mide defPower 0 y posBonus
+   * 0 (stageL13 lo hunde a depth 3), asi que str = 18 - 0 - 0 = 18; con la tirada 10
+   * (force2d6(0.75)) el margen es 8 > 2 => DESTRUIDO (y antes del chequeo de margen se
+   * registra "Volcano devasta ..."). El MECANISMO de la excepcion de 188 (que el
+   * Volcano no aplique el x3) queda probado por el contraste del Earthquake: 188 sobre
+   * un Tornado (power 12, NO exento) => FALLA; el MISMO 188 sobre un Earthquake
+   * (power 12, SI exento) => DEVASTA. Si el codigo no respetase la excepcion, el
+   * Volcano triplicado (defPower 9) dejaria str = 9 y fallaria. */
   ok(logHasL13(/Volcano devasta Center for Disease Control/), 'L13 188 ante Volcano (excepcion del impreso) el Disaster PASA y devasta -> ' + logTailL13(3));
-  ok(logHasL13(/margen 4>3/), 'L13 el margen del Volcano es el maximo posible sin la proteccion de 188 (defPower real 0) -> ' + logTailL13(3));
+  ok(logHasL13(/margen 8>2/), 'L13 Volcano Unlimited (P 18, margen > 2): con tirada 10 el margen es 8 > 2 -> ' + logTailL13(3));
 
   /* ---------- D - 244 EARTH MAGIC: solo los grupos MAGIC pueden oponerse al Disaster ----------
    * Giant Kudzu es el UNICO Disaster con victimMayBeAided:true, asi que es el unico

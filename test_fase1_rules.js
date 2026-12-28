@@ -337,6 +337,33 @@ function parentOf(root, uid, par) {
   ok(!!ngErr2, 'Nephews: un tercer robo de Plot sigue rechazado');
 })();
 
+/* ---------- 10. deltas Unlimited lote C: Volcano + textos (Card_Changes) ---------- */
+(function () {
+  var vc = C.cards[idxOf('volcano')];
+  ok(vc && vc.effect && vc.effect.power[0].value === 18 && vc.effect.destroyMargin === 2,
+    'Unlimited: Volcano Poder 18 y margen > 2 -> ' + JSON.stringify({ p: vc.effect.power, m: vc.effect.destroyMargin }));
+  ok(vc && /Power is 18/.test(vc.text || '') && /more than 2/.test(vc.text || ''), 'Unlimited: texto del Volcano actualizado (18 / >2)');
+
+  var tx = function (id) { var c = C.cards[idxOf(id)]; return (c && c.text) || ''; };
+  ok(/extra Action token each turn/.test(tx('bookofkells')) && /no Attack to Destroy/.test(tx('bookofkells')),
+    'Unlimited: texto de Book of Kells (ficha extra por turno; sin ataque a destruir)');
+  ok(/EACH TURN/.test(tx('hawaii')), 'Unlimited: Hawaii concede la ficha extra CADA TURNO');
+  ok(/one extra automatic takeover each turn/.test(tx('flyingsaucer')) && /only be used for a Resource/.test(tx('flyingsaucer')),
+    'Unlimited: Flying Saucer (takeover extra solo para Resource)');
+  ok(/do not have to pay taxes to the IRS/.test(tx('lawyers')), 'Unlimited: Lawyers no paga impuestos al IRS');
+  ok(/has 5 for a direct attack on any Science group/.test(tx('ama')), 'Unlimited: texto del A.M.A.');
+  ok(/free move/.test(tx('italy')) && /no Action token required/.test(tx('italy')), 'Unlimited: texto de Italy (free move, sin token)');
+  ok(/That card is canceled/.test(tx('hoax')), 'Unlimited: Hoax (That card is canceled)');
+  ok(/from your hand/.test(tx('centerforweirdstudies')), 'Unlimited: Center for Weird Studies (carta de la mano)');
+  ok(/The privilege is negated/.test(tx('israel')), 'Unlimited: Israel (The privilege is negated)');
+  var famOk = 0, famBad = 0;
+  ['assertivenesstraining', 'fundiemoney', 'jakeday', 'kinderandgentler', 'liberalagenda', 'nationalization', 'powercorrupts', 'privatization', 'straightenup'].forEach(function (id) {
+    var t = tx(id);
+    if (/Alternatively, one Illuminati action will do the job\./.test(t) && !/either the Illuminati, or/.test(t)) famOk++; else famBad++;
+  });
+  ok(famOk === 9 && famBad === 0, 'Unlimited: familia force_align (9 cartas) con "Alternatively, one Illuminati action will do the job." -> ' + famOk + '/9');
+})();
+
 if (fails) console.log('FASE 1 RULES FAILED (' + fails + ' de ' + total + ')');
 else console.log('FASE 1 RULES PASSED (' + total + ' aserciones)');
 process.exitCode = fails ? 1 : 0;

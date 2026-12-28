@@ -37,7 +37,14 @@ function cardIxByKind(kind) {
   throw new Error('fixture: no se encontro carta con kind ' + kind);
 }
 function handHas(pid, ix) { return E._raw().players[pid].hand.indexOf(ix) >= 0; }
-function give(pid, ix) { E._raw().players[pid].hand.push(ix); }
+/* Fase 3 flake (T5): el reparto inicial es ALEATORIO y puede traer ya una copia de
+   la carta; un push ciego dejaba DOS en la mano y "la carta salio de la mano"
+   fallaba cuando la IA gastaba solo una. Se purga antes de anadir. */
+function give(pid, ix) {
+  var h = E._raw().players[pid].hand;
+  for (var k = h.length - 1; k >= 0; k--) if (h[k] === ix) h.splice(k, 1);
+  h.push(ix);
+}
 function respObj(pid, ix) {
   return { pid: pid, name: E._raw().players[pid].name, cardIdx: ix, cardName: C.cards[ix].name };
 }
