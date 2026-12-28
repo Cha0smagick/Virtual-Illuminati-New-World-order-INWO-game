@@ -364,6 +364,62 @@ function parentOf(root, uid, par) {
   ok(famOk === 9 && famBad === 0, 'Unlimited: familia force_align (9 cartas) con "Alternatively, one Illuminati action will do the job." -> ' + famOk + '/9');
 })();
 
+/* ---------- 11. Orbit One (Unlimited) + alcance real de disasterImmune ---------- */
+(function () {
+  function nodeByUid(root, uid) {
+    var out = null;
+    (function w(n) { if (out) return; if (n.uid === uid) { out = n; return; } (n.children || []).forEach(w); })(root);
+    return out;
+  }
+  var oi = idxOf('orbitone');
+  var oc = C.cards[oi];
+  ok(oc.effect.kind === 'combo_bonus' && !!oc.effect.disasterImmune && /Nuclear Accident and Meteor/.test(oc.text || ''),
+    'Unlimited: Orbit One con disasterImmune (excepto Nuclear Accident y Meteor) -> ' + oc.effect.kind);
+
+  /* 11.1 inmune a Epidemic; 11.2 NO inmune a Meteor Strike (esta en la lista de excepciones). */
+  var So = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  var po = So.currentPid, qo = 1 - po; bothPlayed();
+  plant(qo, 'orI', oi, 0);
+  giveHand(po, idxOf('epidemic'));
+  E.playPlot(po, idxOf('epidemic'), 'orI', {});
+  var rI = nodeByUid(E._raw().players[qo].structure, 'orI');
+  ok(!!rI && rI.devastated !== true, 'Orbit One es inmune a Epidemic (sigue intacto)');
+  plant(qo, 'orM', oi, 0);
+  giveHand(po, idxOf('meteorstrike'));
+  var rrM = Math.random; Math.random = function () { return 0; };
+  try { E.playPlot(po, idxOf('meteorstrike'), 'orM', {}); } finally { Math.random = rrM; }
+  var rM = nodeByUid(E._raw().players[qo].structure, 'orM');
+  ok(!rM || rM.devastated === true, 'Orbit One NO es inmune a Meteor Strike -> ' + (rM ? ('devastated=' + rM.devastated) : 'destruido'));
+
+  /* 11.3 disasterImmune es SOLO de la carta que lo lleva: un Moonbase en la misma
+     estructura ya no vuelve inmunes a todos los grupos del dueno (bug corregido). */
+  var Sm = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  var pm = Sm.currentPid, qm = 1 - pm; bothPlayed();
+  var rootM = E._raw().players[qm].structure;
+  rootM.children.push({ uid: 'mbX', cardId: idxOf('moonbase'), children: [], tokens: 0 });
+  rootM.children.push({ uid: 'gx1', cardId: 148, children: [{ uid: 'gx2', cardId: 148, children: [{ uid: 'plX', cardId: idxOf('canada'), children: [], tokens: 0 }], tokens: 0 }], tokens: 0 });
+  giveHand(pm, idxOf('epidemic'));
+  var rrE = Math.random; Math.random = function () { return 0; };
+  try { E.playPlot(pm, idxOf('epidemic'), 'plX', {}); } finally { Math.random = rrE; }
+  var plX = nodeByUid(E._raw().players[qm].structure, 'plX');
+  ok(!!plX && plX.devastated === true, 'disasterImmune no protege al resto de la estructura (Canada se devasta con Moonbase presente)');
+
+  /* 11.4 Orbit One: cada grupo Science controlado directamente = 1 robo extra de Plot. */
+  var Sd = fresh('bavarianilluminati1', 'servantsofcthulhu1');
+  var pd = Sd.currentPid; bothPlayed();
+  var orNode = plant(pd, 'orD', oi, 0);
+  orNode.children.push({ uid: 'scD', cardId: idxOf('ama'), children: [], tokens: 0 });
+  var rrD = Math.random; Math.random = function () { return 0; };
+  try { E.endTurn(); E.endTurn(); } finally { Math.random = rrD; }
+  ok(E.getState().currentPid === pd, 'Orbit One: el turno vuelve a su dueno (currentPid=' + E.getState().currentPid + ')');
+  var oErr = null;
+  try { E.drawPlot(pd); E.drawPlot(pd); } catch (eOR) { oErr = eOR.message; }
+  ok(!oErr, 'Orbit One: el grupo Science controlado da un robo extra de Plot -> ' + (oErr || 'OK'));
+  var oErr3 = null;
+  try { E.drawPlot(pd); } catch (eOR3) { oErr3 = eOR3.message; }
+  ok(!!oErr3, 'Orbit One: un tercer robo de Plot sigue rechazado');
+})();
+
 if (fails) console.log('FASE 1 RULES FAILED (' + fails + ' de ' + total + ')');
 else console.log('FASE 1 RULES PASSED (' + total + ' aserciones)');
 process.exitCode = fails ? 1 : 0;

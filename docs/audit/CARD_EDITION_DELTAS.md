@@ -46,16 +46,24 @@ pero las REGLAS que manda el motor son las de la errata oficial
 | Center for Weird Studies | "discard any Plot card from your hand" | Texto |
 | Assertiveness Training, Fundie Money, Jake Day, Kinder and Gentler, Liberal Agenda, Nationalization, Power Corrupts, Privatization, Straighten Up | fuera "either the Illuminati, or" de la 2a frase + parrafo "Alternatively, one Illuminati action will do the job." | Texto en las 9 entradas `force_align` |
 
+## Aplicado tras Fase 3 (lote D, 2026-12-27)
+
+| Cartas | Cambio Unlimited | Implementacion |
+|---|---|---|
+| Orbit One | "Each Science group directly controlled by Orbit One lets you draw one extra Plot card per turn." + "not affected by any Disaster cards except Nuclear Accident and Meteor" | `gen_cards.js` L70 `combo_bonus` con `orbitExtra: true` y `disasterImmune: { except: [nuclearaccident, meteorstrike] }`; `beginTurn` suma 1 robo extra de Plot por hijo Science directo (mismo contador `pentagonExtra` que Pentagon, comprobado con `hasAttr(..., science)` porque Science es ATRIBUTO, no alineacion); texto Unlimited |
+| Moonbase / familia disasterImmune | — (bug de alcance) | `applyPlotInstantAttack` comprobaba `disasterImmune` recorriendo TODA la estructura del dueno (cualquier carta con inmunidad volvia inmunes a todos sus grupos). Ahora se mira SOLO el nodo objetivo. Regresion en test_fase1_rules §11 |
+
 ## Verificado que ya sigue el texto Unlimited (sin cambio)
 
 - `Shangri-La`: +5 defensa contra ataques (incluye Instant). 
 - `Bavarian`, `Diskordian/Discordian`, `Cthulhu`, `Network`, `UFOs`, `Adepts`, `Bermuda`: efectos y metas coinciden con la carta.
 
-## Pendiente de revisar/implementar (Fase 1-4, NO tocado aun)
+## Pendiente de revisar/implementar (Fase 1-4)
 
 Lista oficial de cambios de `Card_Changes.html` que afectan a cartas del set:
 
 - (lotes A-C hicieron: Oregon Crud, Weather Satellite, Eliza, Clipper Chip, China, Video Games, Nephews of God, Volcano y los textos de Card_Changes listados en los lotes B y C)
+- (lote D hizo: Orbit One; y corrigio el alcance de `disasterImmune` de Moonbase)
 - **+10 plots** (`Albino Alligators`, `Benefit Concert`, `The Big Score`, `Cold Fusion`,
   `Harmonica Virgins`, `Infobahn`, `Jihad`, `Just Say No`, `Martial Law`, `Martyrs`,
   `Pulitzer Prize`, `Save the Whales`, `Slush Fund`, `Stock Split`, `Terrorist Nuke`):

@@ -3161,6 +3161,12 @@ const L70_FX = {
     computerBoost: 1,
     t: 'Gives +3 on any attempt to control Convenience Stores or any Computer group. Gives +1 Power to all your other Computer groups!'
   },
+  'Orbit One': {
+    kind: 'combo_bonus',
+    disasterImmune: { except: ['nuclearaccident', 'meteorstrike'] },
+    orbitExtra: true,
+    t: 'Each Science group directly controlled by Orbit One lets you draw one extra Plot card per turn. Orbit One is not affected by any Disaster cards except Nuclear Accident and Meteor.'
+  },
   'Nephews of God': {
     kind: 'nephews',
     t: 'The leaders of this group hide inhuman cleverness behind a mask of slack-jawed imbecility. Each turn, roll 2 dice before you draw any cards. If you roll a 6 or less, you may draw one extra card from either of your decks.'

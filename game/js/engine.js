@@ -2175,6 +2175,17 @@ E.beginTurn=function(pid,isFirst){
       if(ch.cardId!=null&&nodeAligns(ch,card(ch.cardId)).indexOf('corporate')>=0)pentExtra++;
     }
   });
+  /* L70 - Orbit One (Unlimited): "Each Science group directly controlled by Orbit
+     One lets you draw one extra Plot card per turn." Mismo contador que Pentagon. */
+  walk(pl.structure,function(ndO70){
+    if(ndO70.cardId==null)return;
+    var cO70=card(ndO70.cardId);
+    if(!(cO70&&cO70.effect&&cO70.effect.kind==='combo_bonus'&&cO70.effect.orbitExtra))return;
+    for(var co=0;co<ndO70.children.length;co++){
+      var cho=ndO70.children[co];
+      if(cho.cardId!=null&&hasAttr(card(cho.cardId),'science',cho))pentExtra++;
+    }
+  });
   pl.flags.pentagonExtra=pentExtra;
   /* L31 — Perpetual Motion Machine: "The group linked to this card device gets
    * one extra Action token at the beginning of each turn." Solo el grupo dueño
@@ -6356,21 +6367,19 @@ function applyPlotInstantAttack(ann){
     }catch(eD67){}
   })();
 
-  /* L74 - Moonbase: inmunidad a Disasters concretos ("not affected by any
-     Disaster cards except Earthquake and Meteor"). */
+  /* L74 - Moonbase / L70 - Orbit One: "<carta> is not affected by any Disaster cards
+     except ...". Se comprueba SOLO el nodo objetivo (antes se recorria toda la
+     estructura del dueno, lo que hacia inmunes a TODOS sus grupos si tenia
+     Moonbase: bug corregido en el lote C). Las cartas de la familia declaran
+     `disasterImmune: { except: [ids] }`. */
   (function(){
     try{
-      if(eff.kind!=='disaster'||!ann.nd||ann.nd.uid==null)return;
-      var owM74=findOwnerPid(ann.nd.uid);
-      if(owM74<0||!S.players[owM74]||!S.players[owM74].structure)return;
-      walk(S.players[owM74].structure,function(gM74){
-        if(gM74.cardId==null)return;
-        var gcM74=card(gM74.cardId);
-        var diM74=gcM74&&bonusPart(gcM74.effect,'disasterImmune');
-        if(!diM74)return;
-        var exM74=diM74.except||[];
-        if(exM74.indexOf(pc.id)<0){ str=0; ann.notes.push(gcM74.name+': inmune al Disaster '+pc.name); }
-      });
+      if(eff.kind!=='disaster'||!ann.nd||ann.nd.cardId==null)return;
+      var gcM74=card(ann.nd.cardId);
+      var diM74=gcM74&&bonusPart(gcM74.effect,'disasterImmune');
+      if(!diM74)return;
+      var exM74=diM74.except||[];
+      if(exM74.indexOf(pc.id)<0){ str=0; ann.notes.push(gcM74.name+': inmune al Disaster '+pc.name); }
     }catch(eM74){}
   })();
   var res={strength:str,power:ann.power,defense:ann.defPower,target:tc.name,plot:pc.name};
